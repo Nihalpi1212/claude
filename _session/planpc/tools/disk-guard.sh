@@ -6,6 +6,7 @@
 # may then fail once on a vanished artifact, which is better than a full disk.
 # If that clean leaves it below FLOOR, it cleans again at once with 1 hour, still only while nothing compiles.
 # After a clean it waits 10 minutes (5 below the hard floor) before cleaning again.
+# Each clean also deletes the example programs in target/debug/examples untouched for 30 minutes.
 # Runs until the caller's timeout. Log: planpc/tools/disk-guard.log
 # Usage: disk-guard.sh [FLOOR] [HOURS] [HARD]
 floor=${1:-7}; hours=${2:-2}; hard=${3:-4}
@@ -22,6 +23,10 @@ clean() { # $1 = hours, $2 = why
   local before after out
   before=$(free_gb)
   out=$(python3 "$here/clean-target.py" "$deps" "$1" 2>&1)
+  # Example programs: no test needs them, and a cargo run without --lib --bins --tests builds all of them (9.5 GB on Nov 28).
+  local ex; ex=$(find "$deps/../examples" -maxdepth 1 -type f -mmin +30 -printf '%s\n' 2>/dev/null | awk '{s+=$1; n++} END {printf "%d files, %.1f GB", n, s/1e9}')
+  find "$deps/../examples" -maxdepth 1 -type f -mmin +30 -delete 2>/dev/null
+  out="$out; examples: $ex"
   after=$(free_gb)
   echo "$(stamp) $2: ${before} GB free -> ${after} GB (${out}, hours=$1)" >> "$log"
 }
