@@ -167,6 +167,7 @@ pub use cmd::type_cmds;
 pub use cmd::type_extra_cmds;
 pub use cmd::type_layer_opts_cmds; // Pigment (B1)
 pub use cmd::type_mask_cmds;
+pub use cmd::type_missing_fonts; // Pigment (B7)
 pub use cmd::type_paste_cmds; // Pigment (B6)
 pub use cmd::type_reset_cmds; // Pigment (B1)
 pub use cmd::type_spell_cmds;

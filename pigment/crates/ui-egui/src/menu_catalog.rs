@@ -518,6 +518,7 @@ pub static CATALOG: &[(&[&str], &str, Option<&str>, &str)] = &[
     (&["Type"], "Convert to Point Text", None, "type.convertToPointText"),
     (&["Type"], "Warp Text…", None, "type.warpText"),
     (&["Type"], "---", None, "---"),
+    (&["Type", "Font Preview Size"], "None", None, "type.fontPreviewSize.off"), // Pigment (B7)
     (&["Type", "Font Preview Size"], "Small", None, "type.fontPreviewSize.small"),
     (&["Type", "Font Preview Size"], "Medium", None, "type.fontPreviewSize.medium"),
     (&["Type", "Font Preview Size"], "Large", None, "type.fontPreviewSize.large"),
@@ -530,6 +531,7 @@ pub static CATALOG: &[(&[&str], &str, Option<&str>, &str)] = &[
     (&["Type", "Language Options"], "Middle Eastern & South Asian Composer", None, "type.languageOptions.middleEasternAndSouthAsianComposer"),
     (&["Type"], "---", None, "---"),
     (&["Type"], "Update All Text Layers", None, "type.updateAllTextLayers"),
+    (&["Type"], "Manage Missing Fonts…", None, "type.manageMissingFonts"), // Pigment (B7)
     (&["Type"], "Replace All Missing Fonts", None, "type.replaceAllMissingFonts"),
     (&["Type"], "Resolve Missing Fonts…", None, "type.resolveMissingFonts"),
     (&["Type"], "---", None, "---"),

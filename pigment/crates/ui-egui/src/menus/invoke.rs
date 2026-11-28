@@ -660,6 +660,8 @@ fn invoke_type_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, p
         }
         // Pigment (B5): Hyphenation… and Justification… without settings open their dialogs.
         command if crate::type_tool::panel_menu::opens_dialog(command, params) => Some(crate::type_tool::panel_menu::open_dialog(app, command)),
+        // Pigment (B7): Manage Missing Fonts…, and Resolve Missing Fonts… without a map, open the dialog.
+        command if crate::dialogs::missing_fonts_ui::opens(command, params) => Some(crate::dialogs::missing_fonts_ui::open(app)),
         command
             if (command.starts_with("type.antiAlias.")
                 || command.starts_with("type.orientation.")
