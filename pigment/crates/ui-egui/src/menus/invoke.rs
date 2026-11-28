@@ -658,6 +658,8 @@ fn invoke_type_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, p
                 app.run(id, target)
             })())
         }
+        // Pigment (B5): Hyphenation… and Justification… without settings open their dialogs.
+        command if crate::type_tool::panel_menu::opens_dialog(command, params) => Some(crate::type_tool::panel_menu::open_dialog(app, command)),
         command
             if (command.starts_with("type.antiAlias.")
                 || command.starts_with("type.orientation.")

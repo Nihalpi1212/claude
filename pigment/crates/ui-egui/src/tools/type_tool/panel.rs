@@ -94,9 +94,9 @@ fn character_controls(app: &mut PhotocraftApp, ui: &mut egui::Ui, unit: DocUnit)
 fn paragraph_controls(app: &mut PhotocraftApp, ui: &mut egui::Ui, unit: DocUnit) {
     let shown = values::paragraph_values(app);
     let vertical = values::orientation(app) == TextOrientation::Vertical;
-    // PhotoCraft's layout does not hyphenate (#6710): the check box stays hidden.
-    let out = ParagraphControls::new(tl!("Paragraph"), &shown).unit(unit).point_text(values::point_text(app)).vertical(vertical).hyphenate(false).show(ui);
+    let out = ParagraphControls::new(tl!("Paragraph"), &shown).unit(unit).point_text(values::point_text(app)).vertical(vertical).show(ui);
     values::apply_paragraph_events(app, &out.edits);
+    super::list_row::list_row(app, ui); // Pigment (B5): bulleted and numbered lists
 }
 
 /// Type Options: anti-aliasing and orientation of the whole layer (the Type menu's commands).

@@ -118,6 +118,8 @@ pub(crate) mod params {
         crate::actions::conditional::FAMILY,
         // Pigment: Info Panel Options
         crate::panels::info_readout::FAMILY,
+        // Pigment (B5): the Paragraph panel menu's Hyphenation… and Justification…
+        super::type_paragraph_dialogs::FAMILY,
         crate::actions::playback::FAMILY,
         crate::actions::menu_item::FAMILY,
         crate::smart_svg_ui::family(),
@@ -493,6 +495,8 @@ pub(crate) const TAKERS: &[fn(&mut PhotocraftApp, &egui::Context)] = &[
     auto_options_ui::take,
     // Pigment: Preset Manager for every kind (P1a)
     preset_manager_ui::take,
+    // Pigment (B5): the Hyphenation and Justification dialogs' Preview
+    type_paragraph_dialogs::take,
 ];
 
 /// Runs the answers of every dialog that finished: parameter dialogs, prompts, then each family's own results. It runs
@@ -809,6 +813,7 @@ pub mod targa_options_ui;
 #[cfg(test)]
 mod tests;
 pub mod tiff_options_ui;
+pub mod type_paragraph_dialogs; // Pigment (B5)
 pub mod vp_ui;
 pub mod wide_angle_ui;
 

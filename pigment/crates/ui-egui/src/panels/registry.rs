@@ -140,13 +140,19 @@ pub(crate) static PANELS: &[PanelEntry] = &[
             |app, ui| scrolled(app, ui, |app, ui| crate::type_tool::character_panel(app, ui, false)),
         )
     },
-    panel(
-        "paragraph",
-        || tl!("Paragraph").to_string(),
-        "pilcrow",
-        LEAST,
-        |app, ui| scrolled(app, ui, |app, ui| crate::type_tool::character_panel(app, ui, true)),
-    ),
+    PanelEntry {
+        // Pigment (B5): the Paragraph panel menu.
+        rows: crate::type_tool::panel_menu::paragraph_rows,
+        states: crate::type_tool::panel_menu::paragraph_states,
+        run: crate::type_tool::panel_menu::run_fired,
+        ..panel(
+            "paragraph",
+            || tl!("Paragraph").to_string(),
+            "pilcrow",
+            LEAST,
+            |app, ui| scrolled(app, ui, |app, ui| crate::type_tool::character_panel(app, ui, true)),
+        )
+    },
     // The Navigator's preview grows with its group, as in Photoshop (#2726).
     PanelEntry { heights: Some(NAVIGATOR_HEIGHTS), ..panel("navigator", || tl!("Navigator").to_string(), "navigation", LEAST, super::navigator::navigator) },
     PanelEntry {

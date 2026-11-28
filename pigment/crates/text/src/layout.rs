@@ -28,6 +28,7 @@ mod area;
 mod compose; // Pigment (B3): the Single-line and Every-line composers, hyphenation
 mod justify; // Pigment (B4): justification and hanging punctuation of composed lines
 mod lines;
+mod lists; // Pigment (B5): bulleted and numbered list markers
 mod navigate;
 mod paragraphs;
 mod shaping;
@@ -332,6 +333,7 @@ impl Layouter {
             path_range: crate::warp::path_range_length(&t.shape).map(|n| n.min(f32::MAX as f64) as f32),
             area,
             whole_px: whole_px::WholePixels::of(t), // Pigment (B2)
+            list_markers: lists::markers(t),        // Pigment (B5)
         };
         let mut flow = Flow::default();
         for (pi, prange) in split_paragraphs(&t.text).into_iter().enumerate() {
@@ -366,6 +368,9 @@ impl Layouter {
                 break;
             };
             para.place_line(&mut self.optical, out, &line, &frame);
+            if li == 0 {
+                para.place_marker(&mut self.lcx, fonts, out); // Pigment (B5): a list item's marker
+            }
         }
         if area_full {
             // The shape is full: later paragraphs are hidden too.
@@ -395,6 +400,8 @@ struct Env<'a> {
     area: Option<crate::area::AreaShape>,
     /// Pigment (B2): whole-pixel advances and baselines (Fractional Widths off, System Layout).
     whole_px: whole_px::WholePixels,
+    /// Pigment (B5): each paragraph's list marker (empty when there are no lists).
+    list_markers: Vec<Option<String>>,
 }
 
 impl Env<'_> {

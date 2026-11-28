@@ -207,3 +207,46 @@ fn the_commands_record_into_the_journal() {
         assert!(s.is_enabled(cmd), "{cmd}");
     }
 }
+
+#[test]
+fn the_hyphenation_and_justification_dialog_commands_are_one_named_step() {
+    let mut s = session();
+    let id = text_layer(&mut s, "One\nTwo");
+    let steps = s.active().unwrap().history.past_len();
+    s.execute("type.hyphenation", json!({"layer": id.0, "hyphenate": true, "hyphenation": {"wordsLongerThan": 9, "zone": 18}})).unwrap();
+    assert_eq!(label(&s), "Hyphenation");
+    for r in text(&s, id).paragraph_runs() {
+        assert!(r.style.hyphenate);
+        assert_eq!(r.style.hyphenation.words_longer_than, 9);
+        assert_eq!(r.style.hyphenation.zone_pt, 18.0);
+        assert_eq!(r.style.hyphenation.after_first, Hyphenation::default().after_first, "a partial object merges");
+    }
+    s.execute("type.justification", json!({"layer": id.0, "range": [0, 1], "justification": {"wordSpacing": [70, 90, 150]}, "autoLeading": 140})).unwrap();
+    assert_eq!(label(&s), "Justification");
+    let paras = text(&s, id).paragraph_runs();
+    assert_eq!(paras[0].style.justification.word, [70.0, 90.0, 150.0]);
+    assert!((paras[0].style.auto_leading - 1.4).abs() < 1e-6);
+    assert_eq!(paras.last().unwrap().style.justification.word, Justification::default().word, "only the targeted paragraph");
+    assert_eq!(s.active().unwrap().history.past_len(), steps + 2);
+    s.undo();
+    s.undo();
+    assert!(text(&s, id).paragraph_runs().iter().all(|r| !r.style.hyphenate));
+}
+
+#[test]
+fn the_dialog_commands_refuse_bad_or_missing_settings() {
+    let mut s = session();
+    let id = text_layer(&mut s, "One");
+    let before = s.active().unwrap().history.past_len();
+    for (cmd, p) in [
+        ("type.hyphenation", json!({"layer": id.0})),
+        ("type.hyphenation", json!({"layer": id.0, "hyphenate": 1})),
+        ("type.hyphenation", json!({"layer": id.0, "hyphenation": {"afterFirst": 0}})),
+        ("type.justification", json!({"layer": id.0, "justification": {"wordSpacing": [120, 100, 133]}})),
+        ("type.justification", json!({"layer": id.0, "autoLeading": 900})),
+        ("type.justification", json!({"layer": id.0, "hyphenate": true})),
+    ] {
+        assert!(s.execute(cmd, p.clone()).is_err(), "{cmd} {p}");
+    }
+    assert_eq!(s.active().unwrap().history.past_len(), before);
+}

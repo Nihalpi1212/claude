@@ -1524,6 +1524,22 @@ Tests: `crates/text/src/layout/justify_tests.rs`.
 | `crates/text/src/layout/lines.rs` | `place_line`: `let hyphen = self.place_hyphen(..)`, the `justify_composed` call (its `set.is_none()` guard on the Justify All `justify_line`, `x0 += set.0`); `emit_run`: `x_scale: 1.0` |
 | `crates/text/src/render.rs` | `glyph_xform`: `hs *= face.x_scale` |
 
+### Bulleted and numbered lists, the Paragraph panel menu and its dialogs (typography, part 5)
+
+The fifth typography package (PORTS-B B5) draws list markers and gives the paragraph settings of B1 to B4 their
+interface.
+- **List markers** (`crates/text/src/layout/lists.rs`, new): a list paragraph's marker ("•", "3.", "iv." …) is shaped
+  in the paragraph's first character's style and drawn on its first line's baseline, its end 0.25 em before the
+  line's start (after the line's end for right-to-left paragraphs; on whole pixels with Fractional Widths off; none
+  in vertical type). The glyphs have an empty text range at the paragraph's start and no cluster, so carets,
+  selection and hit testing never land on them. Numbering and the default bullets by level are the JavaScript
+  Pigment's (`listNumber`, `listFormatter`, `toRoman`, `toAlpha`), not craft-text's `lists::markers`.
+Tests: `crates/text/src/layout/lists.rs` (unit), `crates/text/src/layout/lists_tests.rs` (layout).
+
+| Upstream file | Hook |
+|---|---|
+| `crates/text/src/layout.rs` | `mod lists;`; field `Env.list_markers` and its init; `layout_paragraph`: `if li == 0 { para.place_marker(..) }` |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):
