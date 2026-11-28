@@ -546,6 +546,46 @@ fn set_list(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({ "type": p.get("type") }))
 }
 
+/// The keys each Paragraph panel menu dialog sets: Hyphenation… and Justification….
+const HYPHENATION_KEYS: &[&str] = &["hyphenate", "hyphenation"];
+const JUSTIFICATION_KEYS: &[&str] = &["justification", "autoLeading"];
+
+/// Photoshop's Auto Leading range in the Justification dialog, in %.
+const AUTO_LEADING: std::ops::RangeInclusive<f64> = 0.0..=500.0;
+
+/// `type.hyphenation` / `type.justification` (PORTS-B B5): what the Paragraph panel menu's
+/// Hyphenation… and Justification… dialogs set, on the panel's targets, as one history step named
+/// after the dialog. `keys` are the settings the command takes (`type.setStyle`'s keys of the same
+/// names); at least one must be given.
+fn set_dialog(s: &mut Session, p: &Value, cmd: &str, label: &str, keys: &[&str]) -> Result<Value> {
+    let mut props = serde_json::Map::new();
+    for key in keys {
+        if let Some(v) = p.get(*key) {
+            props.insert((*key).to_string(), v.clone());
+        }
+    }
+    if props.is_empty() {
+        return Err(bad(cmd, format!("give {}", keys.join(" or "))));
+    }
+    if props.get("hyphenate").is_some_and(|v| !v.is_boolean()) {
+        return Err(bad(cmd, "hyphenate must be true or false"));
+    }
+    if let Some(v) = props.get("autoLeading")
+        && !v.as_f64().is_some_and(|x| AUTO_LEADING.contains(&x))
+    {
+        return Err(bad(cmd, format!("autoLeading must be from {} to {} %", AUTO_LEADING.start(), AUTO_LEADING.end())));
+    }
+    let props = Value::Object(props);
+    check_extra(&props).map_err(|m| bad(cmd, m))?;
+    with_text_targets(s, p, label, |t, (a, b)| {
+        style_paragraphs(t, a.min(b), a.max(b), &|st| {
+            crate::type_cmds::apply_para_props(st, &props);
+        });
+        Ok(())
+    })?;
+    Ok(props)
+}
+
 const TOGGLE_PARAMS: &str = r##"{"layer":id? or "layers":[id,…]? (default selected Type layers),"range":[startChar,endChar]? (single layer; default all),"on":bool? (default: toggle from where the edit starts)}"##;
 const LAYER_PARAMS: &str = r##"{"layer":id? or "layers":[id,…]? (default selected Type layers),"on":bool? (default: toggle the active layer's)}"##;
 const PARA_PARAMS: &str = r##"{"layer":id? or "layers":[id,…]? (default selected Type layers),"range":[startChar,endChar]? (single layer; default all)}"##;
@@ -635,6 +675,26 @@ pub fn specs() -> Vec<CommandSpec> {
             enabled: has_format_target,
             journal: true,
             run: set_list,
+        },
+        CommandSpec {
+            id: "type.hyphenation",
+            label: "Hyphenation…",
+            menu: &[],
+            shortcut: None,
+            params: r##"{"layer":id? or "layers":[id,…]? (default selected Type layers),"range":[startChar,endChar]? (single layer; default all),"hyphenate":bool?,"hyphenation":{"wordsLongerThan":2..=25,"afterFirst":1..=15,"beforeLast":1..=15,"hyphenLimit":0..=25,"zone":0..=8640 pt,"capitalized":bool,"lastWord":bool,"acrossColumn":bool}? (partial merges)}"##,
+            enabled: has_format_target,
+            journal: true,
+            run: |s, p| set_dialog(s, p, "type.hyphenation", "Hyphenation", HYPHENATION_KEYS),
+        },
+        CommandSpec {
+            id: "type.justification",
+            label: "Justification…",
+            menu: &[],
+            shortcut: None,
+            params: r##"{"layer":id? or "layers":[id,…]? (default selected Type layers),"range":[startChar,endChar]? (single layer; default all),"justification":{"wordSpacing":[min,desired,max] 0..=1000 %,"letterSpacing":[…] -100..=500 %,"glyphScaling":[…] 50..=200 %,"singleWord":"justify|left|center|right"}? (partial merges),"autoLeading":0..=500 %?}"##,
+            enabled: has_format_target,
+            journal: true,
+            run: |s, p| set_dialog(s, p, "type.justification", "Justification", JUSTIFICATION_KEYS),
         },
     ]
 }
