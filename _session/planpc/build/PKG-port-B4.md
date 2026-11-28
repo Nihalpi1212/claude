@@ -108,13 +108,17 @@ Runs (all `cargo nextest run --profile ci`, the brief's variables, craft-fonts c
   failure is the known container-only `legacy_pigment_render::tests::cancelling_the_open_stops_the_smart_filters`
   (timing: "300ms: stopped 56 s after the cancel", 42 s alone; PKG-merge-engine, A2, P1a, P2, F1 notes; green in CI
   on B3's run 46179313424).
-- `-j 3 -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests`: UI_RESULT
+- `-j 3 -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests`: 3848 passed, 1 failed, 6 skipped; the failure was
+  `example/flat_open_bench tests::rows_identify_the_process_peak_reading` "No such file or directory" (its example
+  executable was deleted mid-run while the disk was at 6 GB free); run again alone, it passes.
 - `cargo fmt --all -- --check`, `cargo clippy -p photocraft-text --all-targets -- -D warnings`,
   `python3 pigment/scripts/pigment-rebrand.py --check`: clean. No engine command, crate, preference or panel command
   was added (no panic hunt or xtask runs needed).
 
 ## Commits
-COMMITS_PLACEHOLDER
+- `49b694ff` Pigment justification and Roman Hanging Punctuation in the type layout (B4), text and docs: word, letter
+  and glyph tiers between the Justification Minimum and Maximum, Desired spacing for ragged lines, Single Word
+  Justification, marks hanging into the margins (pushed; CI on it not waited for).
 
 ## For the next package (B5)
 - Dialog keys: `type.setStyle {"justification":{"wordSpacing":[..],"letterSpacing":[..],"glyphScaling":[..],
