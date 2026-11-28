@@ -98,7 +98,9 @@ struct Replacement {
 
 /// The map's values, checked before anything changes.
 fn parse_map(map: &Map<String, Value>) -> Result<Vec<(String, Replacement)>> {
-    let bad = |key: &str| EngineError::Other(format!("the replacement for '{key}' must be a family name or {{\"family\":str,\"style\":str?,\"postscriptName\":str?}}"));
+    let bad = |key: &str| {
+        EngineError::Other(format!("the replacement for '{key}' must be a family name or {{\"family\":str,\"style\":str?,\"postscriptName\":str?}}"))
+    };
     let text = |v: Option<&Value>, key: &str| -> Result<Option<String>> {
         match v {
             None | Some(Value::Null) => Ok(None),

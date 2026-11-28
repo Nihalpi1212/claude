@@ -11,7 +11,9 @@ use crate::{PhotocraftApp, Services};
 fn session_with_missing() -> (photocraft_engine::Session, LayerId) {
     let mut s = photocraft_engine::Session::new();
     s.execute("file.new", json!({"width": 200, "height": 80})).unwrap();
-    let r = s.execute("type.create", json!({"x": 10, "y": 50, "text": "BoldReg", "size": 24, "font": "MissingSans", "postscriptName": "MissingSans-Regular"})).unwrap();
+    let r = s
+        .execute("type.create", json!({"x": 10, "y": 50, "text": "BoldReg", "size": 24, "font": "MissingSans", "postscriptName": "MissingSans-Regular"}))
+        .unwrap();
     let id = LayerId(r["layer"].as_u64().unwrap());
     s.execute("type.setStyle", json!({"layer": id.0, "range": [0, 4], "postscriptName": "MissingSans-Bold"})).unwrap();
     (s, id)

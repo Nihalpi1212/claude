@@ -9,7 +9,9 @@ fn session() -> Session {
 
 /// A layer "BoldReg": "Bold" in MissingSans-Bold, "Reg" in MissingSans-Regular (neither installed).
 fn two_faces(s: &mut Session) -> LayerId {
-    let r = s.execute("type.create", json!({"x": 20, "y": 70, "text": "BoldReg", "size": 24, "font": "MissingSans", "postscriptName": "MissingSans-Regular"})).unwrap();
+    let r = s
+        .execute("type.create", json!({"x": 20, "y": 70, "text": "BoldReg", "size": 24, "font": "MissingSans", "postscriptName": "MissingSans-Regular"}))
+        .unwrap();
     let id = LayerId(r["layer"].as_u64().unwrap());
     s.execute("type.setStyle", json!({"layer": id.0, "range": [0, 4], "postscriptName": "MissingSans-Bold"})).unwrap();
     id

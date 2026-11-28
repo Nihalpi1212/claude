@@ -471,7 +471,7 @@ impl Default for UiState {
             text_edit: None,
             type_box_overflow: false,
             type_insertion_style: None,
-            type_clip: Default::default(), // Pigment (B6)
+            type_clip: Default::default(),     // Pigment (B6)
             missing_fonts: Default::default(), // Pigment (B7)
             text_edit_return_tool: None,
             type_transform: None,

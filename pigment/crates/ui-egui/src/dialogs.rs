@@ -800,6 +800,7 @@ pub(crate) mod migrate_presets_ui;
 pub(crate) mod pattern_fill_ui;
 pub mod preset_group_prompt;
 // Pigment: Preset Manager for every kind (P1a)
+pub mod missing_fonts_ui; // Pigment (B7)
 pub mod paragraph_size_ui; // Pigment (B6)
 pub mod preset_manager_ui;
 pub mod rasterize_prompt;
@@ -819,7 +820,6 @@ pub mod targa_options_ui;
 mod tests;
 pub mod tiff_options_ui;
 pub mod type_paragraph_dialogs; // Pigment (B5)
-pub mod missing_fonts_ui; // Pigment (B7)
 pub mod vp_ui;
 pub mod wide_angle_ui;
 

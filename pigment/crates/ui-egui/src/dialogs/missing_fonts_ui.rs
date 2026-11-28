@@ -42,10 +42,8 @@ pub fn open(app: &mut PhotocraftApp) -> Result<Value, String> {
         app.ui.status_error = false;
         return Ok(json!({"fonts": []}));
     }
-    let fonts: Vec<DocumentFont> = list
-        .iter()
-        .map(|f| DocumentFont::new(f["family"].as_str().unwrap_or(""), f["style"].as_str().unwrap_or(""), f["postscriptName"].as_str()))
-        .collect();
+    let fonts: Vec<DocumentFont> =
+        list.iter().map(|f| DocumentFont::new(f["family"].as_str().unwrap_or(""), f["style"].as_str().unwrap_or(""), f["postscriptName"].as_str())).collect();
     let catalog = photocraft_text::fonts::catalog();
     let rows = document_fonts(catalog, &fonts);
     let dialog = MissingFontsDialog::new(catalog.clone(), rows).default_family(photocraft_text::fonts::DEFAULT_FAMILY);
