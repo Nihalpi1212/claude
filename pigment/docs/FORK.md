@@ -1534,11 +1534,34 @@ interface.
   in vertical type). The glyphs have an empty text range at the paragraph's start and no cluster, so carets,
   selection and hit testing never land on them. Numbering and the default bullets by level are the JavaScript
   Pigment's (`listNumber`, `listFormatter`, `toRoman`, `toAlpha`), not craft-text's `lists::markers`.
-Tests: `crates/text/src/layout/lists.rs` (unit), `crates/text/src/layout/lists_tests.rs` (layout).
+- **Paragraph panel** (`crates/ui-egui/src/tools/type_tool/list_row.rs`, new): the framework's Hyphenate check box is
+  shown (the layout hyphenates since part 3); after the framework's controls, a row of Bulleted List and Numbered List
+  toggles and, while every targeted paragraph is a list of one kind, its marker, start number and level (shown 1 to 9),
+  each running `type.list` on the panel's target. The Properties type section shares it.
+- **Paragraph panel menu** (`type_tool/panel_menu.rs`): Roman Hanging Punctuation (checked), Justification…,
+  Hyphenation…, Single-line Composer / Every-line Composer (radio; no "Adobe", which the neutral-names test bans),
+  Reset Paragraph. Without a type target the hanging punctuation and the composers set the next layer's defaults.
+- **Hyphenation… and Justification…** (`crates/ui-egui/src/dialogs/type_paragraph_dialogs.rs`, new): framework
+  parameter dialogs over the first targeted paragraph's settings; OK runs the new engine commands `type.hyphenation` /
+  `type.justification` (`crates/engine/src/cmd/type_layer_opts_cmds.rs`, Pigment's own; one history step named
+  "Hyphenation" / "Justification") with only the changed settings. Justification refuses Minimum > Desired > Maximum and
+  stays open. Preview applies the changes as one coalesced step that Cancel, Preview off and OK take back (journal
+  entries included), so OK leaves one step and one journal entry. Either command without settings (a key the user gave
+  it) opens its dialog.
+- **Paragraph Style Options** offer Hyphenate again.
+Tests: `crates/text/src/layout/lists.rs` (unit), `crates/text/src/layout/lists_tests.rs` (layout),
+`crates/engine/src/cmd/type_layer_opts_cmds_tests.rs` (the two commands),
+`crates/ui-egui/src/tools/type_tool/pigment_paragraph_tests.rs`, `crates/ui-egui/src/dialogs/type_paragraph_dialogs_tests.rs`.
 
 | Upstream file | Hook |
 |---|---|
 | `crates/text/src/layout.rs` | `mod lists;`; field `Env.list_markers` and its init; `layout_paragraph`: `if li == 0 { para.place_marker(..) }` |
+| `crates/ui-egui/src/tools/type_tool.rs` | `mod list_row;`, `mod pigment_paragraph_tests;` |
+| `crates/ui-egui/src/tools/type_tool/panel.rs` | `paragraph_controls`: `.hyphenate(false)` and its #6710 comment removed; `list_row::list_row(app, ui)` after the controls |
+| `crates/ui-egui/src/panels/registry.rs` | `rows`/`states`/`run` on the `paragraph` entry |
+| `crates/ui-egui/src/menus/invoke.rs` | `invoke_type_command`: the `opens_dialog` arm |
+| `crates/ui-egui/src/dialogs.rs` | `pub mod type_paragraph_dialogs;`, its `FAMILY` in `PARAM_FAMILIES`, its `take` in `TAKERS` |
+| `crates/ui-egui/src/panels/type_panels_ui/style_options.rs` | `ROWS_PARA` gains `StyleAttribute::Hyphenate` (the #6710 comment removed); `change_attrs`: the `Hyphenate` arm |
 
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
