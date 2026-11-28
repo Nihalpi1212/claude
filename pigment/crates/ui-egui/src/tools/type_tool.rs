@@ -22,6 +22,7 @@ mod host;
 mod insertion_style;
 mod languages; // Pigment (B2)
 mod layout;
+mod list_row; // Pigment (B5)
 mod options_bar;
 mod panel;
 pub(crate) mod panel_menu; // Pigment (B2): the Character panel menu
@@ -118,6 +119,8 @@ mod panels_toggle_tests;
 
 #[cfg(test)]
 mod pigment_character_tests; // Pigment (B2)
+#[cfg(test)]
+mod pigment_paragraph_tests; // Pigment (B5)
 #[cfg(test)]
 mod tests;
 
