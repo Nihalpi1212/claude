@@ -821,7 +821,7 @@ fn update_all(s: &mut Session) -> Result<Value> {
     Ok(json!({"updated": n}))
 }
 
-fn style_font_missing(fonts: &mut photocraft_text::FontDb, style: &photocraft_doc::text::CharStyle) -> bool {
+pub(crate) fn style_font_missing(fonts: &mut photocraft_text::FontDb, style: &photocraft_doc::text::CharStyle) -> bool {
     if style.font_family.is_empty() || fonts.has_family(&style.font_family) {
         return false;
     }
@@ -949,10 +949,8 @@ fn replace_fonts(s: &mut Session, map: &serde_json::Map<String, Value>, all: boo
 }
 
 fn resolve_missing(s: &mut Session, p: &Value) -> Result<Value> {
-    match p.get("map").and_then(Value::as_object) {
-        Some(m) => replace_fonts(s, &m.clone(), false),
-        None => Ok(json!({"missing": missing_fonts(&s.active().ok_or(EngineError::NoDocument)?.doc)})),
-    }
+    // Pigment (B7): PostScript-name keys, face values and the list with suggestions.
+    crate::type_missing_fonts::resolve_missing(s, p)
 }
 
 fn save_defaults(s: &mut Session) -> Result<Value> {
@@ -1097,7 +1095,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "type.resolveMissingFonts",
             "Resolve Missing Fonts…",
             &["Type"],
-            r##"{"map":{"Missing Family":"Installed Family"}?} (no map: list the missing families)"##,
+            r##"{"map":{"Missing PostScript name or family":"Installed Family" or {"family":str,"style":str?,"postscriptName":str?}}?} (no map: list the missing families as "missing" and each missing font, with its layers and the suggested replacement, as "fonts")"##,
             any_text,
             resolve_missing
         ),
