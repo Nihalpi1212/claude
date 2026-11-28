@@ -197,7 +197,7 @@ pub(super) fn apply_justification(out: &mut TextLayout, at: LineStart, spaces: &
     let mut acc = 0.0;
     for i in 0..orig.len() {
         before.push(acc);
-        let word = if i < content && spaces[i] { adj.word_px } else { 0.0 };
+        let word = if i < content && spaces.get(i).copied().unwrap_or(false) { adj.word_px } else { 0.0 };
         let letter = if i + 1 < content { adj.letter_px } else { 0.0 };
         let add = word + letter;
         inside.push(add);

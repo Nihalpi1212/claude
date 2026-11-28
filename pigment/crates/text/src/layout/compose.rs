@@ -2,8 +2,9 @@
 //!
 //! parley shapes the paragraph; this module chooses where its lines break. A paragraph composes
 //! when its settings ask for more than parley's greedy breaker gives: the Every-line composer
-//! (Photoshop's default) or Hyphenate. Point, path, area and vertical type, and a box paragraph
-//! with the Single-line composer and no hyphenation, keep parley's breaks unchanged (the fast path).
+//! (Photoshop's default), Hyphenate, Justification settings other than the defaults or Roman
+//! Hanging Punctuation (B4). Point, path, area and vertical type, and other box paragraphs (the
+//! Single-line composer with none of these), keep parley's breaks unchanged (the fast path).
 //!
 //! The pipeline (PORTS-B decision 2):
 //! 1. the shaped paragraph is broken once without a width, so its clusters and advances can be
@@ -16,7 +17,7 @@
 //!    `composeSingle`, ported below;
 //! 4. parley breaks the paragraph again, one line at a time, each line given exactly the width the
 //!    composer chose, so its own breaker ends the line at the chosen opportunity and parley still
-//!    aligns and justifies it. A hyphenated word is set `WordBreak::BreakAll` when shaped, so parley
+//!    aligns it (justified lines are set by `justify.rs`, B4). A hyphenated word is set `WordBreak::BreakAll` when shaped, so parley
 //!    may end a line inside it; the hyphen itself is drawn after the line's last glyph
 //!    ([`Para::place_hyphen`]) and belongs to no layer-text offset, so carets, selections and
 //!    `LineInfo.range` stay in layer offsets with no offset map.
