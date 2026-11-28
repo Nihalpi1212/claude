@@ -1563,6 +1563,52 @@ Tests: `crates/text/src/layout/lists.rs` (unit), `crates/text/src/layout/lists_t
 | `crates/ui-egui/src/dialogs.rs` | `pub mod type_paragraph_dialogs;`, its `FAMILY` in `PARAM_FAMILIES`, its `take` in `TAKERS` |
 | `crates/ui-egui/src/panels/type_panels_ui/style_options.rs` | `ROWS_PARA` gains `StyleAttribute::Hyphenate` (the #6710 comment removed); `change_attrs`: the `Hyphenate` arm |
 
+### Formatted copy and paste, Paste Without Formatting, the Paragraph Text Size dialog (typography, part 6)
+
+The sixth typography package (PORTS-B B6, rows 11, 12 and 13).
+- **Formatted copy and paste between type layers** (`crates/ui-egui/src/tools/type_tool/clipboard.rs`, new): the
+  framework's text editor still puts plain text on the system clipboard (other applications get plain text). Before
+  its pass Pigment slices the selection (characters with their styles, line endings as `\n`, the style of each
+  paragraph it touches); when the pass copied or cut that same text, the slice becomes the in-app clip
+  (`UiState::type_clip`, never saved). A paste whose text is still the clip's (nothing else was copied since, in
+  Pigment or another application) runs one `type.edit` with the clip's runs and paragraph styles; any other paste is
+  plain, in the style at the insertion point, as before. Paragraphs follow the JavaScript Pigment (`insertContent`):
+  a paste inside one paragraph keeps the destination's paragraph style; a paste with line breaks brings the style of
+  each paragraph it ends (the first only when the paste starts a paragraph), and the text after its last break joins
+  the destination paragraph. Inside the typing session the paste is part of its one history step.
+- **Engine keys** (`crates/engine/src/cmd/type_paste_cmds.rs`, new): `char_props_json` / `para_props_json`, the
+  inverses of `apply_char_props` / `apply_para_props`; `type.edit` gains `"paragraphs":[{start,end,…paragraph keys}]`
+  (applied after `replace` and `runs`), and a run or paragraph with `"exact": true` starts from the default style, so
+  its keys make a complete style. `rotateRoman` became a character key. Not carried by the keys: the applied character
+  or paragraph style (an id of the source document's list), a manual kern on top of Metrics/Optical kerning, a colour
+  outside RGB (sent as its RGB equivalent).
+- **Edit › Paste Special › Paste Without Formatting** (first in Paste Special, as in Photoshop; no default shortcut):
+  enabled only while type is edited; marks the session's next paste plain and asks the editor for a paste. A shell
+  command (`SHELL_COMMANDS`), so it is in Keyboard Shortcuts; not recorded into Actions (Photoshop does not either).
+- **Paragraph Text Size** (`crates/ui-egui/src/dialogs/paragraph_size_ui.rs`, new): ⌥-click or ⌥-drag with a Type or
+  Type Mask tool asks for the box's Width and Height in the type unit (Preferences › Units & Rulers › Type); OK makes
+  the box at the click (a drag: its top-left corner) as a drag would, Cancel makes nothing, OK after another document
+  was activated is refused. A drag opens with its size, a click with the JavaScript Pigment's 200 × 100 px
+  (`boxSizeDialog`'s default; the spec's "last size" is not what that code did).
+Tests: `crates/engine/src/cmd/type_paste_cmds_tests.rs`, `crates/ui-egui/src/tools/type_tool/pigment_clipboard_tests.rs`,
+`crates/ui-egui/src/dialogs/paragraph_size_ui_tests.rs`.
+
+| Upstream file | Hook |
+|---|---|
+| `crates/engine/src/cmd.rs`, `crates/engine/src/lib.rs` | `pub mod type_paste_cmds;`, `pub use cmd::type_paste_cmds;` |
+| `crates/engine/src/cmd/type_cmds.rs` | `type.edit`: the params text (`exact`, `paragraphs`), `check_paragraphs` after the runs' checks, the runs' `apply_char_props` → `type_paste_cmds::apply_run`, `apply_paragraphs` after the runs; `apply_char_values`: the `rotateRoman` row; `CHAR_PARAMS` names it |
+| `crates/engine/src/shell_commands.rs` | the `edit.pasteSpecial.pasteWithoutFormatting` row |
+| `crates/ui-egui/src/menu_catalog.rs` | the Paste Without Formatting row, first in Paste Special |
+| `crates/ui-egui/src/menus/state.rs` | its enable rule (`app.ui.text_edit.is_some()`) |
+| `crates/ui-egui/src/menus/invoke.rs` | `invoke_type_command`: its arm (`clipboard::paste_without_formatting`) |
+| `crates/ui-egui/src/state.rs` | `UiState::type_clip` (`#[serde(skip)]`) and its default |
+| `crates/ui-egui/src/tools/type_tool.rs` | `pub mod clipboard;`; `pub(crate) use pointer::{create_box, makes_box};` |
+| `crates/ui-egui/src/tools/type_tool/controls.rs` | `editor()`: `clipboard::note` before `show_at`, `clipboard::remember` after |
+| `crates/ui-egui/src/tools/type_tool/insertion_style.rs` | `replace`: `clipboard::paste_formatted` first |
+| `crates/ui-egui/src/tools/type_tool/pointer.rs` | `create_text` split into `create_params` and `start_text` (unchanged behaviour); `makes_box` `pub(crate)`; new `create_box`; `release`: with ⌥ held, `paragraph_size_ui::open` instead of `create_text` |
+| `crates/ui-egui/src/dialogs.rs` | `pub mod paragraph_size_ui;`, its `FAMILY` in `PARAM_FAMILIES` |
+| `docs/parity-checklist.md` | regenerated by `cargo xtask parity` |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):
