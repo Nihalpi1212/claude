@@ -26,6 +26,7 @@ use crate::fonts::FontDb;
 
 mod area;
 mod compose; // Pigment (B3): the Single-line and Every-line composers, hyphenation
+mod justify; // Pigment (B4): justification and hanging punctuation of composed lines
 mod lines;
 mod navigate;
 mod paragraphs;
@@ -84,6 +85,9 @@ pub struct GlyphFace {
     pub embolden: bool,
     /// Synthetic oblique angle in degrees (face lacks italics).
     pub skew_deg: f32,
+    /// Pigment (B4): the line's Glyph Scaling (Justification); it multiplies the run's horizontal
+    /// scale. 1 elsewhere.
+    pub x_scale: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

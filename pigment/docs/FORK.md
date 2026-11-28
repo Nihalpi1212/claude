@@ -1474,13 +1474,13 @@ The third typography package (PORTS-B B3) breaks box text with Adobe's composers
   Hyphenation Zone). Hyphen Limit, Words Longer Than, After First, Before Last, Hyphenate Capitalized Words and
   Hyphenate Last Word apply; No Break ranges take no break inside or at their end and no hyphen.
 - **parley still lays the lines out:** it breaks the paragraph again, a line at a time, with each line's
-  maximum width set to the width the composer chose, so its own breaker ends the line there and it still aligns and
-  justifies the line. A hyphenated word is shaped `WordBreak::BreakAll` so parley may end a line inside it; the hyphen
+  maximum width set to the width the composer chose, so its own breaker ends the line there and it still aligns the
+  line (B4's `justify.rs` justifies it). A hyphenated word is shaped `WordBreak::BreakAll` so parley may end a line inside it; the hyphen
   (U+2010, else `-`, in the face of the line's last glyph) is drawn after the last glyph and has no text offset, so
   carets, selections and `LineInfo.range` stay in layer offsets. Should parley's lines start elsewhere than the
   composer's (an opportunity only one breaker sees), the paragraph takes parley's greedy lines.
-- **Not yet:** word spaces don't shrink below their width (parley's justification only stretches; B4 adds shrinking
-  and letter and glyph tiers), area type doesn't hyphenate, a right-to-left paragraph composes without hyphenation.
+- **Not yet:** area type doesn't hyphenate, a right-to-left paragraph composes without hyphenation (word-space
+  shrinking and the letter and glyph tiers came with B4).
 - **Dependencies:** `photocraft-text` enables the `craft` facade's `text` and `text-german`, `-french`, `-spanish`,
   `-italian`, `-dutch`, `-portuguese` (hypher's patterns; no GPL Slovak: `cargo tree -e features -i hypher`). The
   pattern notices are in `NOTICE` and `ATTRIBUTION.md`.
@@ -1495,6 +1495,34 @@ Tests: `crates/text/src/layout/compose_tests.rs` (the JavaScript composer tests 
 | `crates/text/src/layout/lines.rs` | `place_line`: `state.extra += self.place_hyphen(out, line, c0, g0)` |
 | `crates/text/src/lib.rs` | `#[cfg(test)] mod pigment_compose_tests;` |
 | `NOTICE`, `ATTRIBUTION.md` | the hyphenation dictionary and pattern notices |
+
+### Justification and Roman Hanging Punctuation (typography, part 4)
+
+The fourth typography package (PORTS-B B4) sets the composed lines of box text with the Justification dialog's
+settings and hangs punctuation into the margins, in `crates/text/src/layout/justify.rs` (new) and
+`crates/text/src/layout/compose.rs` (B3's).
+- **Which paragraphs:** B3's, plus any box paragraph with Justification settings other than Photoshop's defaults or
+  with Roman Hanging Punctuation on (Single-line included). The fast path is unchanged.
+- **The breaker:** items are measured at the Desired spacing (word, letter, glyph); justified paragraphs get
+  `craft::text::linebreak` tiers: word spaces stretch to Maximum and shrink to Minimum (tier 0), letter spacing
+  (tier 1), glyph scaling (tier 2). Hanging marks give their width back (`Item.hang`): `. , ' "`, quotes, guillemets,
+  hyphens wholly, `: ; – — … * ~` by half, a drawn hyphen wholly.
+- **Setting a line** (`justify.rs`, the JavaScript Pigment's `setLine`): the placed line is measured again; a
+  justified line (not a paragraph's last, unless Justify All; a line before a forced break is justified, as the
+  JavaScript Pigment did) fills its measure plus its hanging marks by word spacing to Maximum, then letter spacing,
+  then glyph scaling, then word spacing past Maximum, or closes up to the Minimums; a ragged line takes the Desired
+  values; a one-word justified line follows Single Word Justification. Clusters, glyphs, underlines and
+  `LineInfo.x0/x1` follow. Glyph scaling is a per-face `GlyphFace.x_scale` that the renderer multiplies into the
+  horizontal scale; the drawn hyphen keeps its width. These paragraphs are aligned Left by parley (no parley
+  justification); right-to-left paragraphs keep parley's justification.
+Tests: `crates/text/src/layout/justify_tests.rs`.
+
+| Upstream file | Hook |
+|---|---|
+| `crates/text/src/layout.rs` | `mod justify;`; field `GlyphFace.x_scale` |
+| `crates/text/src/layout/shaping.rs` | `Para.line_set` (field and its init); `alignment`: `_ if self.sets_lines() => Alignment::Left` |
+| `crates/text/src/layout/lines.rs` | `place_line`: `let hyphen = self.place_hyphen(..)`, the `justify_composed` call (its `set.is_none()` guard on the Justify All `justify_line`, `x0 += set.0`); `emit_run`: `x_scale: 1.0` |
+| `crates/text/src/render.rs` | `glyph_xform`: `hs *= face.x_scale` |
 
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
