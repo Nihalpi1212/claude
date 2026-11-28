@@ -359,7 +359,8 @@ fn apply_char_values(s: &mut CharStyle, p: &Value) -> bool {
         ("fauxItalic", &mut s.faux_italic),
         ("ligatures", &mut s.ligatures),
         ("discretionaryLigatures", &mut s.discretionary_ligatures),
-        ("noBreak", &mut s.no_break), // Pigment (B1)
+        ("noBreak", &mut s.no_break),         // Pigment (B1)
+        ("rotateRoman", &mut s.rotate_roman), // Pigment (B6): the formatted paste's keys
     ] {
         if let Some(v) = p.get(k).and_then(Value::as_bool) {
             *f = v;
@@ -1008,7 +1009,7 @@ pub fn name_selection_commit(s: &mut Session) {
     }
 }
 
-const CHAR_PARAMS: &str = r##""font":str,"fontStyle":str,"weight":100..900,"italic":bool,"size":0.1..=1296 pt,"color":"#rrggbb"|[r,g,b,a],"tracking":-1000..=10000 (1/1000 em),"leading":pt|"auto","baselineShift":pt,"horizontalScale":%,"verticalScale":%,"underline":bool,"strikethrough":bool,"fauxBold":bool,"fauxItalic":bool,"kerning":1/1000em (manual, after each character)|"metrics"|"optical"|"off","caps":"normal|small|all","baseline":"normal|superscript|subscript","ligatures":bool,"discretionaryLigatures":bool,"features":{"ss01":1},"variations":{"wght":650},"language":str,"noBreak":bool"##;
+const CHAR_PARAMS: &str = r##""font":str,"fontStyle":str,"weight":100..900,"italic":bool,"size":0.1..=1296 pt,"color":"#rrggbb"|[r,g,b,a],"tracking":-1000..=10000 (1/1000 em),"leading":pt|"auto","baselineShift":pt,"horizontalScale":%,"verticalScale":%,"underline":bool,"strikethrough":bool,"fauxBold":bool,"fauxItalic":bool,"kerning":1/1000em (manual, after each character)|"metrics"|"optical"|"off","caps":"normal|small|all","baseline":"normal|superscript|subscript","ligatures":bool,"discretionaryLigatures":bool,"features":{"ss01":1},"variations":{"wght":650},"language":str,"noBreak":bool,"rotateRoman":bool (vertical type: Latin turned along the column)"##;
 
 /// The Type commands: create and edit type layers, set styles, fill paths, and the queries about them.
 pub fn specs() -> Vec<CommandSpec> {
@@ -1052,7 +1053,7 @@ pub fn specs() -> Vec<CommandSpec> {
             label: "Edit Type",
             menu: &[],
             shortcut: None,
-            params: r##"{"layer":id?,"text":str? (replace all, styles kept),"replace":{"start":char,"end":char,"text":str}?,"runs":[{"start":char,"end":char,…character keys}]?,"box":[x,y,w,h]? (to paragraph text),"point":[x,y]? (to point text),"move":[dx,dy]?,"transform":[a,b,c,d,e,f]?,"antialias":"none|sharp|crisp|strong|smooth"?,"fractionalWidths":bool?,"systemLayout":bool?,"name":str?,"kerning":1/1000em|"metrics"|"optical"|"off"? (with "range":[startChar,endChar]?, default all),"kernPair":{"at":caretChar,"by":1/1000em}? (Alt+←/→: the pair before the caret becomes manual, its current kerning + by)}"##,
+            params: r##"{"layer":id?,"text":str? (replace all, styles kept),"replace":{"start":char,"end":char,"text":str}?,"runs":[{"start":char,"end":char,"exact":bool? (from the default style: the keys make a complete style),…character keys}]?,"paragraphs":[{"start":char,"end":char,"exact":bool?,…paragraph keys}]? (after replace and runs),"box":[x,y,w,h]? (to paragraph text),"point":[x,y]? (to point text),"move":[dx,dy]?,"transform":[a,b,c,d,e,f]?,"antialias":"none|sharp|crisp|strong|smooth"?,"fractionalWidths":bool?,"systemLayout":bool?,"name":str?,"kerning":1/1000em|"metrics"|"optical"|"off"? (with "range":[startChar,endChar]?, default all),"kernPair":{"at":caretChar,"by":1/1000em}? (Alt+←/→: the pair before the caret becomes manual, its current kerning + by)}"##,
             enabled: has_doc,
             journal: true,
             run: |s, p| {
@@ -1073,6 +1074,7 @@ pub fn specs() -> Vec<CommandSpec> {
                         check_size_tracking(r).map_err(|m| bad("type.edit", m))?;
                     }
                 }
+                crate::type_paste_cmds::check_paragraphs(p).map_err(|m| bad("type.edit", m))?; // Pigment (B6)
                 let kern_pair = match p.get("kernPair") {
                     None => None,
                     Some(k) => {
@@ -1131,10 +1133,11 @@ pub fn specs() -> Vec<CommandSpec> {
                             let a = byte_at(&t.text, r.get("start").and_then(Value::as_u64).unwrap_or(0) as usize);
                             let b = byte_at(&t.text, r.get("end").and_then(Value::as_u64).map_or(usize::MAX, |x| x as usize));
                             style_range(t, a, b, &|st| {
-                                apply_char_props(st, r);
+                                crate::type_paste_cmds::apply_run(st, r); // Pigment (B6): "exact"
                             });
                         }
                     }
+                    crate::type_paste_cmds::apply_paragraphs(t, p); // Pigment (B6)
                     let lin = t.transform.m;
                     if let Some(b) = p.get("box").and_then(Value::as_array).filter(|b| b.len() == 4) {
                         let mut v = [0.0; 4];

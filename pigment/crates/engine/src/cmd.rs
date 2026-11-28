@@ -185,6 +185,7 @@ pub mod type_extra_cmds;
 mod type_indexed_mode_tests;
 pub mod type_layer_opts_cmds;
 pub mod type_mask_cmds;
+pub mod type_paste_cmds; // Pigment (B6)
 pub mod type_reset_cmds;
 pub mod type_spell_cmds;
 pub mod type_styles_cmds;
