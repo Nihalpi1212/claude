@@ -191,6 +191,9 @@ pub struct UiState {
     /// Font for subsequent typing at this caret, separate from existing character runs.
     #[serde(default)]
     pub type_insertion_style: Option<TypeInsertionStyle>,
+    /// Pigment (B6): the Type tool's formatted clip and a pending Paste Without Formatting; never saved.
+    #[serde(skip)]
+    pub type_clip: crate::tools::type_tool::clipboard::ClipState,
     /// Tool to restore when an inline type edit session commits or cancels (e.g. Move tool, #1132).
     #[serde(skip)]
     pub text_edit_return_tool: Option<Tool>,
@@ -465,6 +468,7 @@ impl Default for UiState {
             text_edit: None,
             type_box_overflow: false,
             type_insertion_style: None,
+            type_clip: Default::default(), // Pigment (B6)
             text_edit_return_tool: None,
             type_transform: None,
             type_transform_pivot: None,

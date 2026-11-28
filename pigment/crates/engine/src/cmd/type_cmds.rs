@@ -359,7 +359,7 @@ fn apply_char_values(s: &mut CharStyle, p: &Value) -> bool {
         ("fauxItalic", &mut s.faux_italic),
         ("ligatures", &mut s.ligatures),
         ("discretionaryLigatures", &mut s.discretionary_ligatures),
-        ("noBreak", &mut s.no_break), // Pigment (B1)
+        ("noBreak", &mut s.no_break),         // Pigment (B1)
         ("rotateRoman", &mut s.rotate_roman), // Pigment (B6): the formatted paste's keys
     ] {
         if let Some(v) = p.get(k).and_then(Value::as_bool) {

@@ -85,6 +85,8 @@ pub static CATALOG: &[(&[&str], &str, Option<&str>, &str)] = &[
     (&["Edit"], "Copy", None, "edit.copy"),
     (&["Edit"], "Copy Merged", Some("Cmd+Shift+C"), "edit.copyMerged"),
     (&["Edit"], "Paste", None, "edit.paste"),
+    // Pigment (B6): first in Paste Special, as in Photoshop; only while type is edited.
+    (&["Edit", "Paste Special"], "Paste Without Formatting", None, "edit.pasteSpecial.pasteWithoutFormatting"),
     (&["Edit", "Paste Special"], "Paste in Place", Some("Cmd+Shift+V"), "edit.pasteSpecial.pasteInPlace"),
     (&["Edit", "Paste Special"], "Paste Into", Some("Cmd+Alt+Shift+V"), "edit.pasteSpecial.pasteInto"),
     (&["Edit", "Paste Special"], "Paste Outside", None, "edit.pasteSpecial.pasteOutside"),

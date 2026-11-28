@@ -120,6 +120,8 @@ pub(crate) mod params {
         crate::panels::info_readout::FAMILY,
         // Pigment (B5): the Paragraph panel menu's Hyphenation… and Justification…
         super::type_paragraph_dialogs::FAMILY,
+        // Pigment (B6): the Type tools' Paragraph Text Size (⌥-click)
+        super::paragraph_size_ui::FAMILY,
         crate::actions::playback::FAMILY,
         crate::actions::menu_item::FAMILY,
         crate::smart_svg_ui::family(),
@@ -796,6 +798,7 @@ pub(crate) mod migrate_presets_ui;
 pub(crate) mod pattern_fill_ui;
 pub mod preset_group_prompt;
 // Pigment: Preset Manager for every kind (P1a)
+pub mod paragraph_size_ui; // Pigment (B6)
 pub mod preset_manager_ui;
 pub mod rasterize_prompt;
 pub mod screen_picker;

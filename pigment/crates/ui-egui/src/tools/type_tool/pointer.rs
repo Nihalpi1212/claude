@@ -164,7 +164,7 @@ pub(crate) fn hover_path_target(app: &mut PhotocraftApp, x: f64, y: f64, shift: 
 
 /// Whether a press at `start` released at `end` drags out a paragraph box rather than clicking
 /// (at least 4 screen pixels both ways).
-fn makes_box(app: &PhotocraftApp, start: [f64; 2], end: [f64; 2]) -> bool {
+pub(crate) fn makes_box(app: &PhotocraftApp, start: [f64; 2], end: [f64; 2]) -> bool {
     let (w, h) = ((end[0] - start[0]).abs(), (end[1] - start[1]).abs());
     let min = 4.0 / app.point_zoom().max(0.01) as f64;
     w >= min && h >= min
@@ -214,8 +214,14 @@ fn press_at(app: &mut PhotocraftApp, ctx: &egui::Context, x: f64, y: f64, mods: 
 /// A release that makes new text: from `start` to `end` in document units. A drag of at least 4 screen pixels both
 /// ways makes a paragraph box; anything less is a click, which makes point text, or text on or in the path under it.
 fn create_text(app: &mut PhotocraftApp, start: [f64; 2], end: [f64; 2]) {
+    let (p, target) = create_params(app, start, end);
+    start_text(app, p, target);
+}
+
+/// The `type.create` params of a release from `start` to `end` (see [`create_text`]), and the path it starts text on
+/// or in. Shared with the Paragraph Text Size dialog (Pigment, B6), which replaces the box.
+fn create_params(app: &mut PhotocraftApp, start: [f64; 2], end: [f64; 2]) -> (serde_json::Value, Option<PathClick>) {
     let (w, h) = ((end[0] - start[0]).abs(), (end[1] - start[1]).abs());
-    let o = app.ui.tool_options.clone();
     let mask = app.ui.tool.is_type_mask();
     let is_box = makes_box(app, start, end);
     // A click (not a drag) with the Type tool on a path: area type inside a closed path, type
@@ -235,6 +241,15 @@ fn create_text(app: &mut PhotocraftApp, start: [f64; 2], end: [f64; 2]) {
         p["x"] = json!(start[0].round());
         p["y"] = json!(start[1].round());
     }
+    (p, target)
+}
+
+/// Runs `type.create` with `p` and opens the new text's session: the follow-up onto `target`, the anti-aliasing, the
+/// Type Mask's hidden working layer, and the placeholder selected.
+fn start_text(app: &mut PhotocraftApp, mut p: serde_json::Value, target: Option<PathClick>) {
+    let o = app.ui.tool_options.clone();
+    let mask = app.ui.tool.is_type_mask();
+    let text = p["text"].as_str().unwrap_or_default().to_owned();
     let key = session_key(app);
     p["coalesce"] = json!(key);
     if let Ok(v) = app.run("type.create", p)
@@ -264,6 +279,21 @@ fn create_text(app: &mut PhotocraftApp, start: [f64; 2], end: [f64; 2]) {
         let n = text.chars().count();
         app.ui.text_edit = Some(TextEdit { layer: id, document: active_doc_id(app), caret: n, anchor: 0, session: key, created: true, mask });
         app.ui.text_edit_return_tool = None;
+    }
+}
+
+/// Pigment (B6): the paragraph box `b` (`[x, y, width, height]`, document units) made as a drag makes one, for the
+/// Paragraph Text Size dialog's OK; its editor takes the keyboard.
+pub(crate) fn create_box(app: &mut PhotocraftApp, ctx: &egui::Context, b: [f64; 4]) {
+    let (mut p, _) = create_params(app, [b[0], b[1]], [b[0], b[1]]);
+    if let Some(o) = p.as_object_mut() {
+        o.remove("x");
+        o.remove("y");
+    }
+    p["box"] = json!([b[0].round(), b[1].round(), b[2].round().max(1.0), b[3].round().max(1.0)]);
+    start_text(app, p, None);
+    if app.ui.text_edit.is_some() {
+        super::editing::focus_editor(ctx);
     }
 }
 
@@ -303,6 +333,11 @@ impl CanvasTool for TypeTool<'_> {
         let end = space.view.to_doc(pointer.pos);
         let ctx = self.scope.ctx().clone();
         self.scope.with_app(|app| {
+            // Pigment (B6): ⌥-click or ⌥-drag asks for the paragraph box's size first, as in Photoshop.
+            if pointer.mods.alt {
+                let _ = crate::dialogs::paragraph_size_ui::open(app, [start.x, start.y], [end.x, end.y]);
+                return;
+            }
             create_text(app, [start.x, start.y], [end.x, end.y]);
             // The new session's editor takes the keyboard from the pass it opens, as an edit of existing text does.
             if app.ui.text_edit.is_some() {

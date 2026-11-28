@@ -51,6 +51,9 @@ pub(super) fn set_font(app: &mut PhotocraftApp, props: &serde_json::Value) -> bo
 
 /// Replace and style the inserted characters atomically, including paste and a composition's marked text.
 pub(super) fn replace(app: &mut PhotocraftApp, start: usize, end: usize, text: &str, kind: EditKind) -> bool {
+    if let Some(done) = super::clipboard::paste_formatted(app, start, end, text, kind) {
+        return done; // Pigment (B6): a paste of the in-app clip keeps its formatting
+    }
     let Some(ed) = app.ui.text_edit.clone() else { return false };
     let pending = pending(app).cloned().or_else(|| pending_across_deletion(app, start, end, kind));
     let caret = start.saturating_add(text.chars().count());

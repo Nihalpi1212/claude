@@ -103,8 +103,8 @@ pub fn para_props_json(s: &ParagraphStyle) -> Value {
         "direction": direction,
         "hyphenate": s.hyphenate,
         // B1 named these structs' fields as the command keys, so their JSON is the keys' JSON.
-        "hyphenation": serde_json::to_value(&s.hyphenation).unwrap_or(Value::Null),
-        "justification": serde_json::to_value(&s.justification).unwrap_or(Value::Null),
+        "hyphenation": serde_json::to_value(s.hyphenation).unwrap_or(Value::Null),
+        "justification": serde_json::to_value(s.justification).unwrap_or(Value::Null),
         "composer": serde_json::to_value(s.composer).unwrap_or(Value::Null),
         "hangingPunctuation": s.hanging_punctuation,
         "list": s.list.as_ref().and_then(|l| serde_json::to_value(l).ok()).unwrap_or(Value::Null),

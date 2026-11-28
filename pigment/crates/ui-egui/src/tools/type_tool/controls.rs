@@ -202,6 +202,7 @@ fn editor(app: &mut PhotocraftApp, ui: &mut egui::Ui, view: &craft::behavior::Ca
         (prefs.smart_quotes, prefs.use_esc_to_commit)
     };
     let mask = app.ui.text_edit.as_ref().is_some_and(|ed| ed.mask);
+    let noted = super::clipboard::note(app, id, ui.ctx()); // Pigment (B6): what a Copy or Cut takes
     let out = {
         let mut host = LayerHost::new(app, id);
         let mut editor = TextEditor::new(Label::from(&*tl!("Type editor")), &mut host, Bind::bound(&mut selection))
@@ -213,6 +214,7 @@ fn editor(app: &mut PhotocraftApp, ui: &mut egui::Ui, view: &craft::behavior::Ca
         }
         editor.show_at(ui, rect)
     };
+    super::clipboard::remember(app, ui.ctx(), noted); // Pigment (B6)
     super::editing::take_editor_focus(ui.ctx());
     if let Some(ed) = app.ui.text_edit.as_mut() {
         (ed.anchor, ed.caret) = (selection.anchor, selection.caret);

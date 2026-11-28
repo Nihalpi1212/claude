@@ -66,7 +66,16 @@ fn styled_para() -> ParagraphStyle {
         auto_leading: 1.5,
         direction: TextDirection::Rtl,
         hyphenate: true,
-        hyphenation: Hyphenation { words_longer_than: 9, after_first: 3, before_last: 4, hyphen_limit: 2, zone_pt: 18.0, capitalized: false, last_word: false, across_column: false },
+        hyphenation: Hyphenation {
+            words_longer_than: 9,
+            after_first: 3,
+            before_last: 4,
+            hyphen_limit: 2,
+            zone_pt: 18.0,
+            capitalized: false,
+            last_word: false,
+            across_column: false,
+        },
         justification: Justification { word: [70.0, 90.0, 150.0], letter: [-5.0, 0.0, 10.0], glyph: [95.0, 100.0, 105.0], single_word: SingleWord::Center },
         composer: Composer::SingleLine,
         hanging_punctuation: true,
@@ -80,7 +89,11 @@ fn the_character_keys_with_exact_give_the_style_back_over_any_other() {
     let want = styled_char();
     let keys = char_props_json(&want);
     // Over a style with its own features, axes and settings, `exact` leaves none of them.
-    let mut other = CharStyle { features: vec![FontFeature { tag: "tnum".into(), value: 1 }], variations: vec![FontVariation { axis: "wght".into(), value: 300.0 }], ..CharStyle::default() };
+    let mut other = CharStyle {
+        features: vec![FontFeature { tag: "tnum".into(), value: 1 }],
+        variations: vec![FontVariation { axis: "wght".into(), value: 300.0 }],
+        ..CharStyle::default()
+    };
     other.size_pt = 9.0;
     let mut run = keys.clone();
     run["exact"] = json!(true);
