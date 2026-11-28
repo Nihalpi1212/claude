@@ -80,6 +80,8 @@ pub const SHELL_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("window.nextDocument", "Next Document", &[], Some("Ctrl+Tab")),
     ("window.previousDocument", "Previous Document", &[], Some("Ctrl+Shift+Tab")),
     ("edit.search", "Search…", &["Edit"], Some("Cmd+F")),
+    // Pigment (B6): pastes the clipboard's text into type being edited with the caret's style.
+    ("edit.pasteSpecial.pasteWithoutFormatting", "Paste Without Formatting", &["Edit", "Paste Special"], None),
     // Pigment's links (docs/FORK.md): PhotoCraft's ids, Pigment's pages. No Discord link.
     ("help.reportIssue", "Report an Issue…", &["Help"], None),
     ("help.github", "Pigment on GitHub", &["Help"], None),

@@ -14,6 +14,7 @@ use serde_json::json;
 use crate::PhotocraftApp;
 use crate::state::TextEdit;
 
+pub mod clipboard; // Pigment (B6): formatted copy and paste
 mod controls;
 mod defaults;
 mod editing;
@@ -56,6 +57,7 @@ pub use panel::{character_panel, type_properties};
 #[cfg(test)]
 pub(crate) use pointer::{PathClick, path_target};
 pub(crate) use pointer::{TypeState, box_shape, drain, tool};
+pub(crate) use pointer::{create_box, makes_box}; // Pigment (B6): the Paragraph Text Size dialog
 pub(crate) use values::doc_unit;
 
 pub const PLACEHOLDER: &str = "Lorem Ipsum";

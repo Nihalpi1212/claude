@@ -687,6 +687,8 @@ fn invoke_type_command(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, p
             }
             Ok(Value::Null)
         })()),
+        // Pigment (B6): Paste Without Formatting asks the editor for a plain paste.
+        "edit.pasteSpecial.pasteWithoutFormatting" => Some(crate::type_tool::clipboard::paste_without_formatting(app, ctx)),
         // While editing type, Select > All works on the text (#1355, #2893); the clipboard rows are the framework's
         // `EditCommands`, which the focused text editor takes before they reach the app.
         "select.all" if app.ui.text_edit.is_some() => {
