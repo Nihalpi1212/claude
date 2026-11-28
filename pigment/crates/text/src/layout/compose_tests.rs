@@ -29,7 +29,18 @@ fn js_limits() -> Limits {
 }
 
 fn setting(every_line: bool, justified: bool) -> Setting {
-    Setting { every_line, justified, hyphen_limit: 0, zone: 0.0, word: [0.8, 1.0, 1.33], shrink: false }
+    Setting {
+        every_line,
+        justified,
+        hyphen_limit: 0,
+        zone: 0.0,
+        word: [0.8, 1.0, 1.33],
+        shrink: false,
+        letter: [0.0; 3],
+        glyph: [1.0; 3],
+        space: 5.0,
+        hanging: false,
+    }
 }
 
 fn units(c: &Case<'_>) -> Vec<Unit> {
@@ -43,7 +54,7 @@ fn units(c: &Case<'_>) -> Vec<Unit> {
                 '\u{AD}' => 0.0,
                 _ => c.ch,
             };
-            Unit { range: i..i + ch.len_utf8(), width, kind, before: Before::None }
+            Unit { range: i..i + ch.len_utf8(), width, kind, before: Before::None, hang: super::hang_fraction(ch) }
         })
         .collect();
     let opps: Vec<usize> = segment::line_breaks(c.text, &segment::Options::default()).into_iter().filter(|b| !b.mandatory).map(|b| b.offset).collect();

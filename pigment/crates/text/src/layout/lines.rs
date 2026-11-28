@@ -427,11 +427,15 @@ impl Para<'_> {
                 self.emit_run(out, &lc, &mut state, &gr);
             }
         }
-        state.extra += self.place_hyphen(out, line, c0, g0); // Pigment (B3): a hyphenated line's hyphen
+        let hyphen = self.place_hyphen(out, line, c0, g0); // Pigment (B3): a hyphenated line's hyphen
+        state.extra += hyphen;
         if env.vertical {
             state.extra -= squeeze_punctuation(env.text, &mut out.clusters[c0..], &mut out.glyphs[g0..]);
         }
-        if env.wraps && f.last && self.ps.align == TextAlign::JustifyAll {
+        // Pigment (B4): a composed line's justification and hanging punctuation.
+        let set = self.justify_composed(out, line, f, dx + m.offset, super::justify::LineStart { c0, g0, d0 }, hyphen);
+        state.extra += set.map_or(0.0, |(s0, s1)| s1 - s0);
+        if set.is_none() && env.wraps && f.last && self.ps.align == TextAlign::JustifyAll {
             let slack = self.line_avail(f).unwrap_or(0.0) - (adv + state.extra);
             state.extra += justify_line(out, c0, g0, slack);
         }
@@ -442,7 +446,7 @@ impl Para<'_> {
             rotate_to_text_space(&mut out.glyphs[g0..], &state.vinfo, f.baseline);
         }
         let lr = line.text_range();
-        let x0 = dx + m.offset + snap0;
+        let x0 = dx + m.offset + set.map_or(0.0, |s| s.0) + snap0;
         out.lines.push(LineInfo {
             range: self.map_offset(lr.start)..self.map_offset(lr.end).min(self.content_end),
             baseline: f.baseline,
@@ -470,6 +474,7 @@ impl Para<'_> {
             size_px: run.font_size(),
             embolden: synthetic_bold(synth.embolden(), st.weight, run.font_attrs().weight.value()),
             skew_deg: synth.skew().unwrap_or(0.0),
+            x_scale: 1.0, // Pigment (B4)
         });
         let run_x0 = lc.dx + gr.offset() + state.extra;
         if !state.seen_runs.contains(&run.index()) {

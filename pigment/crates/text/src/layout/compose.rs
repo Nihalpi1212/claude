@@ -27,9 +27,12 @@
 //! `craft::text::composer` (a glyph-level Every-line composer) is not used: it has its own costs
 //! and no tiers, hanging punctuation or Hyphen Limit, which B4 and the Hyphenation dialog need.
 //!
-//! B3 does not shrink word spaces: parley's justification only stretches them, so a composed line
-//! is never wider than its box. B4 adds shrinking and letter and glyph tiers with its own
-//! justification of composed lines.
+//! Justification (B4): justified paragraphs' word spaces stretch and shrink between the
+//! Justification dialog's Minimum and Maximum (tier 0), then letter spacing (tier 1), then glyph
+//! scaling (tier 2), as `craft::text::linebreak` tiers; ragged ones are set at the Desired values.
+//! Roman Hanging Punctuation gives the width of a mark at a line's start or end back to the line
+//! (`Item.hang`). The composed lines are then set by [`Para::justify_composed`] (`justify.rs`),
+//! which replaces parley's justification for these paragraphs.
 
 use std::ops::Range;
 
@@ -37,8 +40,9 @@ use craft::text::hyphen::{Lang, Limits, hyphen_points_in};
 use craft::text::linebreak::{self, INFINITE_PENALTY, Item, Kind as ItemKind, Params, Rag};
 use craft::text::segment;
 use parley::{BreakReason, FontData, Layout, StyleProperty};
-use photocraft_doc::text::{Composer, ParagraphStyle, TextAlign};
+use photocraft_doc::text::{Composer, Justification, ParagraphStyle, TextAlign};
 
+use super::justify::LineSet;
 use super::shaping::Para;
 use super::{GlyphOrient, PlacedGlyph, RunBrush, TextLayout};
 
@@ -93,6 +97,9 @@ pub(super) struct Unit {
     pub(super) width: f64,
     pub(super) kind: UnitKind,
     pub(super) before: Before,
+    /// The share of its width that hangs into the margin at a line's start or end (B4: Roman
+    /// Hanging Punctuation; 0 when off).
+    pub(super) hang: f64,
 }
 
 /// The paragraph settings the breakers use.
@@ -106,21 +113,46 @@ pub(super) struct Setting {
     pub(super) zone: f64,
     /// Word Spacing minimum, desired and maximum, as fractions.
     pub(super) word: [f64; 3],
-    /// Whether word spaces may close up to the minimum (B4; parley cannot shrink them).
+    /// Whether word spaces may close up to the minimum (justified paragraphs).
     pub(super) shrink: bool,
+    /// Letter Spacing minimum, desired and maximum, as fractions of `space` (B4).
+    pub(super) letter: [f64; 3],
+    /// Glyph Scaling minimum, desired and maximum, as fractions (B4).
+    pub(super) glyph: [f64; 3],
+    /// The paragraph's space width (px): letter spacing is a share of it (B4).
+    pub(super) space: f64,
+    /// Roman Hanging Punctuation (B4).
+    pub(super) hanging: bool,
 }
 
 impl Setting {
-    pub(super) fn of(ps: &ParagraphStyle, k: f32) -> Self {
-        let w = ps.justification.word;
+    pub(super) fn of(ps: &ParagraphStyle, k: f32, space: f64) -> Self {
+        let pc = |v: [f32; 3]| v.map(|x| if x.is_finite() { f64::from(x) / 100.0 } else { 0.0 });
+        let justified = !matches!(ps.align, TextAlign::Left | TextAlign::Center | TextAlign::Right);
         Self {
             every_line: ps.composer == Composer::EveryLine,
-            justified: !matches!(ps.align, TextAlign::Left | TextAlign::Center | TextAlign::Right),
+            justified,
             hyphen_limit: usize::from(ps.hyphenation.hyphen_limit),
             zone: f64::from((ps.hyphenation.zone_pt * k).max(0.0)),
-            word: [f64::from(w[0]) / 100.0, f64::from(w[1]) / 100.0, f64::from(w[2]) / 100.0],
-            shrink: false,
+            word: pc(ps.justification.word),
+            shrink: justified,
+            letter: pc(ps.justification.letter),
+            glyph: pc(ps.justification.glyph).map(|g| g.max(0.01)),
+            space: space.max(0.0),
+            hanging: ps.hanging_punctuation,
         }
+    }
+}
+
+/// The share of a character's width that Roman Hanging Punctuation hangs into the margin: whole
+/// for `. , ' "` quotes, guillemets, hyphens and the soft hyphen, half for `: ; – — … * ~` (the
+/// JavaScript Pigment's `hangFraction`).
+pub(super) fn hang_fraction(c: char) -> f64 {
+    match c {
+        '.' | ',' | '\'' | '"' | '\u{2018}' | '\u{2019}' | '\u{201C}' | '\u{201D}' | '\u{201A}' | '\u{201E}' | '\u{2039}' | '\u{203A}' | '\u{AB}'
+        | '\u{BB}' | '-' | '\u{2010}' | '\u{2011}' | '\u{AD}' => 1.0,
+        ':' | ';' | '\u{2013}' | '\u{2014}' | '\u{2026}' | '*' | '~' => 0.5,
+        _ => 0.0,
     }
 }
 
@@ -139,8 +171,25 @@ fn items(units: &[Unit], s: &Setting, hyphens: bool, emergency: bool) -> (Vec<It
     let n = units.len();
     let mut items = Vec::with_capacity(n * 2 + 1);
     let mut owner = Vec::with_capacity(n * 2 + 1);
-    let stretch = |w: f64| w * (s.word[2] - s.word[1]).max(0.0) / s.word[1].max(1e-3);
-    let shrink = |w: f64| if s.shrink { w * (s.word[1] - s.word[0]).max(0.0) / s.word[1].max(1e-3) } else { 0.0 };
+    // Every width at the Desired spacing (JS `lineInfo`: spaces at the desired word spacing, the
+    // desired letter spacing between units, the desired glyph scale); tiers only when justified.
+    let [w0, w1, w2] = s.word;
+    let [l0, l1, l2] = s.letter;
+    let [g0, g1, g2] = s.glyph;
+    let tiers = s.justified;
+    let stretch = |w: f64| w * (w2 - w1).max(0.0) * g1;
+    let shrink = |w: f64| if s.shrink { w * (w1 - w0).max(0.0) * g1 } else { 0.0 };
+    // The letter space before a unit (none before a line's first: boxes give it back as `hang`).
+    let gap = s.space * l1 * g1;
+    let gap_y = if tiers { s.space * (l2 - l1).max(0.0) * g1 } else { 0.0 };
+    let gap_z = if tiers && s.shrink { s.space * (l1 - l0).max(0.0) * g1 } else { 0.0 };
+    let space_glue = |k: usize, w: f64| {
+        let gap = if k > 0 { gap } else { 0.0 };
+        let (y, z) = if k > 0 { (gap_y, gap_z) } else { (0.0, 0.0) };
+        Item { stretch: [stretch(w), y, 0.0], shrink: [shrink(w), z, 0.0], ..Item::glue(w * w1 * g1 + gap, 0.0, 0.0) }
+    };
+    // What a line ending after unit `k` gives back: its mark's hanging share.
+    let end_hang = |k: usize| if s.hanging { units[k].hang * units[k].width * g1 } else { 0.0 };
     let mut i = 0;
     while i < n {
         let u = &units[i];
@@ -156,18 +205,21 @@ fn items(units: &[Unit], s: &Setting, hyphens: bool, emergency: bool) -> (Vec<It
                 owner.push(i);
             }
             for (k, sp) in units.iter().enumerate().take(j).skip(i) {
-                items.push(Item::glue(sp.width, stretch(sp.width), shrink(sp.width)));
+                let hang = if k == i && breakable { end_hang(i - 1) } else { 0.0 };
+                items.push(Item { hang, ..space_glue(k, sp.width) });
                 owner.push(k);
             }
             i = j;
             continue;
         }
         if i > 0 && !matches!(units[i - 1].kind, UnitKind::Space | UnitKind::Newline) {
+            // A drawn hyphen hangs whole; another break hangs the mark before it.
+            let hang = |w: f64| if s.hanging { w } else { 0.0 };
             let p = match u.before {
-                Before::Break => Some(Item::penalty(0.0, 0.0, false)),
-                Before::Explicit => Some(Item::penalty(0.0, EXPLICIT_HYPHEN_PENALTY, false)),
-                Before::Hyphen(w) if hyphens => Some(Item { hyphenation: true, ..Item::penalty(w, HYPHEN_PENALTY, true) }),
-                Before::Discretionary(w) => Some(Item { hyphenation: true, ..Item::penalty(w, HYPHEN_PENALTY, true) }),
+                Before::Break => Some(Item { hang: end_hang(i - 1), ..Item::penalty(0.0, 0.0, false) }),
+                Before::Explicit => Some(Item { hang: end_hang(i - 1), ..Item::penalty(0.0, EXPLICIT_HYPHEN_PENALTY, false) }),
+                Before::Hyphen(w) if hyphens => Some(Item { hyphenation: true, hang: hang(w), ..Item::penalty(w, HYPHEN_PENALTY, true) }),
+                Before::Discretionary(w) => Some(Item { hyphenation: true, hang: hang(w), ..Item::penalty(w, HYPHEN_PENALTY, true) }),
                 Before::Emergency if emergency => Some(Item::emergency()),
                 Before::None | Before::Hyphen(_) | Before::Emergency => None,
             };
@@ -178,13 +230,19 @@ fn items(units: &[Unit], s: &Setting, hyphens: bool, emergency: bool) -> (Vec<It
         }
         match u.kind {
             UnitKind::Box => {
-                items.push(Item::boxed(u.width));
+                // Its letter space before it (given back when it starts a line), its glyph-scaling
+                // tier, and a hanging mark's share at a line start.
+                let (lead, y, z) = if i > 0 { (gap, gap_y, gap_z) } else { (0.0, 0.0, 0.0) };
+                let gy = if tiers { u.width * (g2 - g1).max(0.0) } else { 0.0 };
+                let gz = if tiers && s.shrink { u.width * (g1 - g0).max(0.0) } else { 0.0 };
+                let hang = lead + if s.hanging { u.hang * u.width * g1 } else { 0.0 };
+                items.push(Item { stretch: [0.0, y, gy], shrink: [0.0, z, gz], hang, ..Item::boxed(u.width * g1 + lead) });
                 owner.push(i);
             }
             UnitKind::Fixed => {
                 items.push(Item::no_break());
                 owner.push(i);
-                items.push(Item::glue(u.width, stretch(u.width), shrink(u.width)));
+                items.push(space_glue(i, u.width));
                 owner.push(i);
             }
             UnitKind::Newline => {
@@ -252,7 +310,7 @@ fn to_break(it: &[Item], owner: &[usize], n: usize, end: usize, next: usize) -> 
     LineBreak { next: owner.get(next).copied().unwrap_or(n).min(n), hyphen }
 }
 
-/// Prefix sums of the items' widths and tier-0 elasticity.
+/// Prefix sums of the items' widths and elasticity (every tier).
 struct Sums {
     w: Vec<f64>,
     y: Vec<f64>,
@@ -266,8 +324,8 @@ impl Sums {
         for i in it {
             if i.kind != ItemKind::Penalty {
                 sw += i.width;
-                sy += i.stretch[0];
-                sz += i.shrink[0];
+                sy += i.stretch.iter().sum::<f64>();
+                sz += i.shrink.iter().sum::<f64>();
             }
             w.push(sw);
             y.push(sy);
@@ -296,9 +354,12 @@ fn single_line(it: &[Item], width: &dyn Fn(usize) -> f64, s: &Setting, p: &Param
     };
     let hyph = |k: usize| it.get(k).is_some_and(|i| i.kind == ItemKind::Penalty && i.hyphenation);
     let emergency = |k: usize| it.get(k).is_some_and(|i| i.emergency);
+    // Hanging marks (and a box's letter space) at the line's ends give their width back.
     let natural = |a: usize, b: usize| {
         let pw = it.get(b).filter(|i| i.kind == ItemKind::Penalty).map_or(0.0, |i| i.width);
-        sums.w[b.min(len)] - sums.w[a] + pw
+        let end_hang = it.get(b).filter(|i| i.kind != ItemKind::Box).map_or(0.0, |i| i.hang);
+        let start_hang = it.get(a).filter(|i| i.kind == ItemKind::Box && b > a).map_or(0.0, |i| i.hang);
+        sums.w[b.min(len)] - sums.w[a] + pw - end_hang - start_hang
     };
     let fits = |a: usize, b: usize, l: f64| {
         let w = natural(a, b);
@@ -544,11 +605,15 @@ impl Para<'_> {
     /// Whether this paragraph's lines are chosen here rather than by parley's greedy breaker.
     pub(super) fn composes(&self) -> bool {
         let env = self.env;
-        env.is_box && env.wraps && !env.vertical && env.area.is_none() && self.avail.is_some() && (self.ps.composer == Composer::EveryLine || self.ps.hyphenate)
+        // B4: Justification settings other than Photoshop's defaults, and Roman Hanging
+        // Punctuation, are the composers' too (Single-line included).
+        let ps = &self.ps;
+        let asks = ps.composer == Composer::EveryLine || ps.hyphenate || ps.hanging_punctuation || ps.justification != Justification::default();
+        env.is_box && env.wraps && !env.vertical && env.area.is_none() && self.avail.is_some() && asks
     }
 
     /// The paragraph's text as shaped.
-    fn para_text(&self) -> &str {
+    pub(super) fn para_text(&self) -> &str {
         self.text_of(0..self.prefix.len() + (self.content_end - self.start))
     }
 
@@ -624,11 +689,14 @@ impl Para<'_> {
         let text = self.para_text();
         let round = env.whole_px.advances;
         let hs = |r: &Raw| env.styles.get(r.style).map_or(1.0, scale);
+        let hanging = self.ps.hanging_punctuation;
         let mut units: Vec<Unit> = raw
             .iter()
             .map(|r| {
                 let w = f64::from(r.advance * hs(r));
-                Unit { range: r.range.clone(), width: if round { w.round() } else { w }, kind: r.kind, before: Before::None }
+                let hang =
+                    if hanging && r.kind == UnitKind::Box { text.get(r.range.clone()).and_then(|t| t.chars().next()).map_or(0.0, hang_fraction) } else { 0.0 };
+                Unit { range: r.range.clone(), width: if round { w.round() } else { w }, kind: r.kind, before: Before::None, hang }
             })
             .collect();
         let first_style = self.first_style();
@@ -640,7 +708,11 @@ impl Para<'_> {
         let narrow = width(0).min(width(1));
         set_befores(text, &mut units, &opps, &self.hyphens().points, &no_break, &hyphen_w, narrow);
         let uniform_from = usize::from(self.first_indent != 0.0);
-        let lines = compose_units(&units, &Setting::of(&self.ps, env.k), &width, uniform_from);
+        // Letter spacing is a share of the paragraph's first space (JS `makeContext`), else of
+        // nine tenths of a hyphen.
+        let space = units.iter().find(|u| u.kind == UnitKind::Space).map_or_else(|| (hyphen_w(0) * 0.9).max(1.0), |u| u.width);
+        self.line_set.set(LineSet { on: !text.chars().any(is_rtl_script), space: space as f32 });
+        let lines = compose_units(&units, &Setting::of(&self.ps, env.k, space), &width, uniform_from);
         // Each line's width as parley measures it (unscaled advances): to its last box, or through its
         // spaces when more than one ends it (parley hangs a single overflowing space).
         let starts: Vec<usize> = std::iter::once(0).chain(lines.iter().map(|l| l.next)).collect();

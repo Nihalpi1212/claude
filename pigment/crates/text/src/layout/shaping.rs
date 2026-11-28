@@ -211,6 +211,8 @@ pub(super) struct Para<'a> {
     area_budget: Cell<usize>,
     /// Pigment (B3): the paragraph's hyphenation points, found once (`compose`).
     pub(super) hyphens: std::cell::OnceCell<super::compose::Hyphens>,
+    /// Pigment (B4): how composed lines are set (`justify`).
+    pub(super) line_set: Cell<super::justify::LineSet>,
 }
 
 impl<'a> Para<'a> {
@@ -258,7 +260,8 @@ impl<'a> Para<'a> {
             break_scale: 1.0,
             tab_px: DEFAULT_TAB_STOP_PT * k,
             area_budget: Cell::new(MAX_AREA_PASSES),
-            hyphens: Default::default(), // Pigment (B3)
+            hyphens: Default::default(),  // Pigment (B3)
+            line_set: Default::default(), // Pigment (B4)
         };
         para.break_scale = para.horizontal_break_scale();
         para.roman = para.roman_ranges();
@@ -482,6 +485,7 @@ impl<'a> Para<'a> {
             TextAlign::Left => Alignment::Left,
             TextAlign::Center => Alignment::Center,
             TextAlign::Right => Alignment::Right,
+            _ if self.sets_lines() => Alignment::Left, // Pigment (B4): `justify` sets these lines
             _ => Alignment::Justify,
         }
     }
