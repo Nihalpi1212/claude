@@ -81,7 +81,37 @@ Hooks into upstream files (all in docs/FORK.md, "Justification and Roman Hanging
 - `crates/text/src/render.rs`: `glyph_xform`: `hs *= face.x_scale`.
 
 ## Tests
-TESTS_PLACEHOLDER
+Resumed after a container restart (19:38 UTC): the work above was in the tree, uncommitted; the checks were run
+again from scratch, and nothing had to change.
+
+New, `crates/text/src/layout/justify_tests.rs` (20, all pass):
+- `set_line` (the JS `setLine` port, numbers): `a_justified_line_stretches_its_word_spaces_first`,
+  `past_the_word_maximum_letter_spacing_then_glyph_scaling_stretch`, `a_justified_line_closes_up_to_the_minimums_and_no_further`,
+  `ragged_lines_take_the_desired_spacing_and_the_identity_changes_nothing`, `single_word_justification_aligns_or_spreads_a_lone_word`,
+  `hang_fractions_are_photoshops`.
+- The breaker: `a_hanging_period_lets_a_line_hold_its_word`, `justified_word_spaces_close_up_so_a_line_holds_one_more_word`,
+  `desired_letter_spacing_widens_the_measured_line`.
+- Layouts (spec row 17 and 18 tests): `an_opening_quote_hangs_into_the_left_margin` (first glyph left of the box by
+  about its advance), `justified_lines_end_flush_with_a_period_or_comma_hanging_past_the_edge`, `an_em_dash_hangs_by_half`,
+  `a_hyphen_at_a_hyphenated_break_hangs_wholly`, `justified_word_spaces_stay_between_the_minimum_and_maximum` (3-line box,
+  80/100/133), `default_letter_and_glyph_settings_leave_letters_unchanged` (Letter 0/0/0, Glyph 100/100/100),
+  `glyph_scaling_scales_outlines_and_keeps_lines_flush`, `a_lone_word_centres_with_single_word_justification_center`,
+  `ragged_text_takes_the_desired_word_spacing`, `carets_lines_and_underlines_follow_the_justified_line`,
+  `a_justified_first_line_keeps_its_indent_and_ends_flush`.
+- Changed: `compose_tests.rs` (B3's): the new `Setting` and `Unit.hang` fields.
+- The spec's "dialog validation rejects min > desired" is B5's (the dialog).
+
+Runs (all `cargo nextest run --profile ci`, the brief's variables, craft-fonts cc9269c):
+- `-p photocraft-text`: 408 passed, 6 skipped.
+- `-p photocraft-io --features photocraft-io/heif`: 1480 passed, 14 skipped.
+- `-p photocraft-engine --features photocraft-io/heif --lib --bins --tests`: 5055 passed, 1 failed, 26 skipped. The
+  failure is the known container-only `legacy_pigment_render::tests::cancelling_the_open_stops_the_smart_filters`
+  (timing: "300ms: stopped 56 s after the cancel", 42 s alone; PKG-merge-engine, A2, P1a, P2, F1 notes; green in CI
+  on B3's run 46179313424).
+- `-j 3 -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests`: UI_RESULT
+- `cargo fmt --all -- --check`, `cargo clippy -p photocraft-text --all-targets -- -D warnings`,
+  `python3 pigment/scripts/pigment-rebrand.py --check`: clean. No engine command, crate, preference or panel command
+  was added (no panic hunt or xtask runs needed).
 
 ## Commits
 COMMITS_PLACEHOLDER
