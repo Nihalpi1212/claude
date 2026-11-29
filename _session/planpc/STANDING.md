@@ -66,8 +66,8 @@ A cloud container is reclaimed after inactivity; a usage-limit stop of a few hou
 
 1. The AI features' names: Photoshop's (Generative Fill and so on, as now) or Pigment's own (asked Nov 19, no answer yet).
 2. craft-libs requests (craft-libs is pinned; proposing changes upstream is the owner's call): Curves' Pigment/Ink %, Detailed grid, Channel Overlays, Baseline and Intersection Line (A4); a multi-select mode for PresetBrowser (P1a); the font picker's per-row sample text (B7 row 8); Superscript, Subscript and Small Caps chords in the text editor (B2's test proved the framework does not deliver textEditor-scope rows to the app, so the three commands ship without a default chord; the request is in PKG-port-B2.md); whatever BR1 and BR2 add (B14's Select and Mask switch).
-4. A few PSDs saved by Photoshop with text layers (several languages, hyphenation, justification, lists, System Layout), if the owner can share some: Pigment's type settings in PSD (B1) were built without a Photoshop-written sample, so the Language table, several defaults and the composer imported text gets are best knowledge, not checked.
 3. Confirm the rename I made of the restored actions set, "Pigment Basics" -> "Default Actions" (U2; easy to undo, FORK.md).
+4. A few PSDs saved by Photoshop with text layers (several languages, hyphenation, justification, lists, System Layout), if the owner can share some: Pigment's type settings in PSD (B1) were built without a Photoshop-written sample, so the Language table, several defaults and the composer imported text gets are best knowledge, not checked.
 
 ## Check-in procedure
 
