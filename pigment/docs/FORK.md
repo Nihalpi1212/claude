@@ -1762,6 +1762,11 @@ the spin strobe), ported into `crates/algo/src/gallery/effects.rs` (new; tests i
 | `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod gallery_fx_ui;` |
 | `crates/ui-egui/src/dialogs/filter_dialog/rows.rs` | `custom_rows`: `gallery_fx_ui::arrange(command, params)` after the match |
 | `crates/ui-egui/src/dialogs/filter_dialog.rs` | `scale_preview_params`: `gallery_fx_ui::scale_for_proxy` beside `blur_pins::scale_for_proxy` |
+| `crates/ui-egui/src/dialogs/blur_pins.rs` | `overlay`: `BlurPinsOverlay` shown with `show_at(ui, at)` in place of `.show(ui)` inside a `scope_builder` (group BR1's review: the overlay measures zero, so it got a zero rect and no press on the image reached it: Field, Iris, Spin and Tilt-Shift pins could not be added or dragged on the canvas); `mod canvas_tests` (`blur_pins/canvas_tests.rs`, new, through the real canvas and dialog) |
+
+Group BR1's review also added `crates/engine/src/gallery_fx_params/modes_tests.rs`: every filter of the group in
+RGB 8/16/32, Grayscale 8/16, CMYK and Lab, one history step with undo and redo, and their smart filters through a
+`.pigment` save and open.
 
 ### Blur Gallery: Path Blur on the image
 
