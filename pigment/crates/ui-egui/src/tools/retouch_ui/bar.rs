@@ -49,6 +49,7 @@ pub(crate) fn options_bar(ui: &mut egui::Ui, app: &mut PhotocraftApp, tool: Tool
         Tool::ArtHistoryBrush => history::art_history(ui, app),
         Tool::PatternStamp => history::pattern_stamp(ui, app),
         Tool::RedEye => history::red_eye(ui, app),
+        Tool::AdjustmentBrush => crate::adjustment_brush::bar(ui, app), // Pigment (B17)
         _ => None,
     };
     if let Some(alert) = alert {

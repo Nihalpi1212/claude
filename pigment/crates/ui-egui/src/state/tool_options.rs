@@ -301,6 +301,12 @@ pub struct ToolOptions {
     /// their edges allow.
     #[serde(default)]
     pub polygon_smooth_indents: bool,
+    /// Pigment (B17): the Adjustment Brush's kind, the `layer.newAdjustmentLayer.<kind>` its first stroke makes.
+    #[serde(default = "crate::adjustment_brush::default_kind")]
+    pub adjustment_brush_kind: String,
+    /// Pigment (B17): the Adjustment Brush's Add (paints the mask white) or Subtract (black).
+    #[serde(default)]
+    pub adjustment_brush_mode: crate::adjustment_brush::BrushMode,
 }
 
 /// Pigment (B16): how Object Selection's drag outlines the object.
@@ -556,6 +562,8 @@ impl Default for ToolOptions {
             object_subtract: true,              // Pigment (B16)
             polygon_smooth_corners: false,      // Pigment (B15)
             polygon_smooth_indents: false,      // Pigment (B15)
+            adjustment_brush_kind: crate::adjustment_brush::default_kind(), // Pigment (B17)
+            adjustment_brush_mode: crate::adjustment_brush::BrushMode::Add, // Pigment (B17)
         }
     }
 }

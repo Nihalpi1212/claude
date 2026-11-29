@@ -128,6 +128,7 @@ fn doc_point(cx: &ToolContext<'_>, pos: egui::Pos2) -> Option<[f64; 2]> {
 /// Ends the running stroke without a commit.
 fn drop_stroke(app: &mut PhotocraftApp, state: &mut PaintState) {
     state.stroke = None;
+    crate::adjustment_brush::cancel(app); // Pigment (B17)
     app.live_stroke = None;
     app.session.clear_live_stroke();
     app.trail = None;
@@ -261,6 +262,10 @@ fn begin(app: &mut PhotocraftApp, state: &mut PaintState, pointer: &ToolPointer,
         return ToolAction::Done;
     }
     sync_tool_brush(app);
+    // Pigment (B17): the Adjustment Brush's first stroke makes its layer.
+    if tool == Tool::AdjustmentBrush && !crate::adjustment_brush::before_stroke(app, mods.alt) {
+        return ToolAction::Done;
+    }
     clear_off_on_background(app, tool);
     // Clear mode (`~` held, or chosen in the options bar) erases with the tool's own brush.
     let clear = clears(app, tool);

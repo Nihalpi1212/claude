@@ -223,6 +223,9 @@ fn label_override(key: &str) -> Option<&'static str> {
         "gpuMemoryMb" => "GPU Memory (MB, 0 = Automatic)",
         // Pigment (B8): Check Spelling's Hunspell dictionaries.
         "dictionariesFolder" => "Dictionaries Folder",
+        // Pigment (B17): Cursors › Brush Leash.
+        "showBrushLeash" => "Show Leash While Smoothing",
+        "brushLeashColor" => "Leash Color",
         _ => return None,
     })
 }

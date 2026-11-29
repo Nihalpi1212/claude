@@ -407,6 +407,7 @@ pub(super) fn stroke_params(app: &PhotocraftApp, d: &PaintStroke, points: &[Vec<
     if crate::eraser_ui::block_mode(app, tool) {
         p["block"] = json!(true);
     }
+    crate::adjustment_brush::stroke_params(app, tool, &mut p); // Pigment (B17): the Adjustment Brush paints its mask
     p
 }
 
@@ -426,6 +427,7 @@ pub(crate) fn strokes_live(tool: Tool) -> bool {
         Tool::Brush
             | Tool::Pencil
             | Tool::MixerBrush
+            | Tool::AdjustmentBrush // Pigment (B17)
             | Tool::Eraser
             | Tool::ColorReplacement
             | Tool::Blur
@@ -711,9 +713,10 @@ pub(crate) fn finish(app: &mut PhotocraftApp, stroke: PaintStroke) {
     if finished {
         return;
     }
-    if matches!(d.tool, Tool::Brush | Tool::Pencil | Tool::Eraser) {
+    if matches!(d.tool, Tool::Brush | Tool::Pencil | Tool::Eraser | Tool::AdjustmentBrush) {
         commit_brush_stroke(app, &d);
     }
+    crate::adjustment_brush::after_stroke(app, d.tool); // Pigment (B17): Properties after the first stroke
 }
 
 /// The Mixer Brush's release: its live stroke's pixels are committed when the preview held, else

@@ -911,6 +911,12 @@ pub struct Cursors {
     pub other: OtherCursor,
     /// Brush preview (HUD) colour.
     pub brush_preview_color: String,
+    /// Pigment (B17): Brush Leash › Show Leash While Smoothing: the smoothing string from the brush
+    /// to the pointer while a smoothed stroke lags.
+    pub show_brush_leash: bool,
+    /// Pigment (B17): the leash's colour. The JavaScript Pigment's `#4080ff` (no Photoshop sample to
+    /// read Photoshop's default from).
+    pub brush_leash_color: String,
 }
 
 impl Default for Cursors {
@@ -921,6 +927,8 @@ impl Default for Cursors {
             show_only_crosshair_while_painting: false,
             other: OtherCursor::Standard,
             brush_preview_color: "#ff0000".into(),
+            show_brush_leash: true,             // Pigment (B17)
+            brush_leash_color: "#4080ff".into(), // Pigment (B17)
         }
     }
 }

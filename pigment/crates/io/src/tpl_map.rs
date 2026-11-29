@@ -82,6 +82,8 @@ pub const TOOL_CLASSES: &[(&str, &str)] = &[
     ("pencil", "pencilTool"),
     ("colorReplacement", "colorReplacementBrushTool"),
     ("mixerBrush", "wetBrushTool"),
+    // Pigment (B17): best knowledge, not read from a file Photoshop wrote.
+    ("adjustmentBrush", "adjustmentBrushTool"),
     ("cloneStamp", "cloneStampTool"),
     ("patternStamp", "patternStampTool"),
     ("historyBrush", "historyBrushTool"),
@@ -143,8 +145,7 @@ const CLASS_ALIASES: &[(&str, &str)] = &[
     ("roundedRectangleTool", "rectangle"),
 ];
 
-/// The JavaScript Pigment's tool ids (0.4 and 0.5) and PhotoCraft's tool names. Its Adjustment
-/// Brush has no tool here yet.
+/// The JavaScript Pigment's tool ids (0.4 and 0.5) and PhotoCraft's tool names.
 pub const JS_TOOLS: &[(&str, &str)] = &[
     ("move", "move"),
     ("marquee-rect", "rectMarquee"),
@@ -165,6 +166,7 @@ pub const JS_TOOLS: &[(&str, &str)] = &[
     ("brush", "brush"),
     ("pencil", "pencil"),
     ("color-replace", "colorReplacement"),
+    ("adjustment-brush", "adjustmentBrush"), // Pigment (B17)
     ("eraser", "eraser"),
     ("eraser-bg", "backgroundEraser"),
     ("eraser-magic", "magicEraser"),
@@ -228,6 +230,7 @@ const PAINTING: &[&str] = &[
     "mixerBrush",
     "colorReplacement",
     "backgroundEraser",
+    "adjustmentBrush",
 ];
 
 /// Brush settings a preset never sets: the colours are the foreground's and background's.
@@ -551,6 +554,11 @@ fn common_from_js(tool: &str, o: &Map<String, Value>, js_type: Option<&Value>) -
             shell("tone_range", s("range").filter(|r| matches!(*r, "shadows" | "midtones" | "highlights")).map(|r| json!(r)));
         }
         "sponge" => shell("sponge_mode", s("mode").filter(|m| matches!(*m, "saturate" | "desaturate")).map(|m| json!(m))),
+        // Pigment (B17): the JavaScript kinds are kebab-case (`brightness-contrast`), Pigment's camelCase.
+        "adjustmentBrush" => {
+            shell("adjustment_brush_kind", s("kind").filter(|k| !k.is_empty()).map(|k| json!(js_kind(k))));
+            shell("adjustment_brush_mode", s("mode").filter(|m| matches!(*m, "add" | "subtract")).map(|m| json!(m)));
+        }
         "gradient" => {
             shell("gradient_style", s("type").filter(|t| matches!(*t, "linear" | "radial" | "angle" | "reflected" | "diamond")).map(|t| json!(t)));
             shell("gradient_reverse", b("reverse").map(Value::Bool));
@@ -569,6 +577,23 @@ fn common_from_js(tool: &str, o: &Map<String, Value>, js_type: Option<&Value>) -
         type_options(tool, font, ch.get("size").and_then(Value::as_f64), &mut c);
     }
     c
+}
+
+/// A JavaScript adjustment kind (`hue-saturation`) as Pigment's (`hueSaturation`).
+fn js_kind(k: &str) -> String {
+    let mut out = String::with_capacity(k.len());
+    let mut upper = false;
+    for c in k.chars() {
+        if c == '-' {
+            upper = true;
+        } else if upper {
+            out.extend(c.to_uppercase());
+            upper = false;
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// `#rrggbb` as `[r, g, b, 1]` (the engine's `foreground`).

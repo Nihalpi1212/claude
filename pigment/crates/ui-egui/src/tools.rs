@@ -1,9 +1,13 @@
+/// Pigment: the Adjustment Brush tool (B17).
+pub mod adjustment_brush;
 pub(super) mod align_bar;
 pub mod analysis;
 pub mod artboard_tool;
 pub mod bg_eraser_popup;
 pub(crate) mod brush_cursor;
 pub mod brush_feedback;
+/// Pigment: Preferences › Cursors › Brush Leash (B17).
+pub(crate) mod brush_leash;
 pub mod brush_picker;
 pub mod brush_refusal;
 pub mod brush_resize;

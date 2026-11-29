@@ -8,6 +8,8 @@ pub static PHOTOCRAFT_ICONS: AppIcons = AppIcons::new("photocraft", Some(2.0), I
 
 /// Every icon of the set: name and SVG document.
 pub static ICONS: &[(&str, &[u8])] = &[
+    // Pigment (B17): the Adjustment Brush tool.
+    ("adjustment-brush", include_bytes!("../../../assets/icons/adjustment-brush.svg")),
     ("arrow-left-right", include_bytes!("../../../assets/icons/arrow-left-right.svg")),
     ("circle-dashed", include_bytes!("../../../assets/icons/circle-dashed.svg")),
     ("ellipsis", include_bytes!("../../../assets/icons/ellipsis.svg")),

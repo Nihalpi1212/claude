@@ -460,6 +460,10 @@ impl Preflight<'_, '_> {
         let pressure = pointer.sample.pressure;
         let mods = pointer.mods;
         self.scope.with_app(|app| {
+            // Pigment (B17): an Adjustment Brush press that makes a new layer doesn't paint the active one.
+            if let Some(refused) = crate::adjustment_brush::preflight(app, tool, pointer) {
+                return refused;
+            }
             // Auto-Select's press picks the layer to move, so the hidden active layer is not its target.
             let picks = tool == Tool::Move && !crate::move_ui::moves_selected_pixels_with(app, tool) && app.ui.tool_options.move_auto_select != mods.cmd;
             (!picks && press_refused(app, tool))

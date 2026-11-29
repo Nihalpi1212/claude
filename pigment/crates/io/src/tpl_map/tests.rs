@@ -40,8 +40,12 @@ fn without_pigment_data(bytes: &[u8]) -> Vec<u8> {
 #[test]
 fn reads_the_javascript_apps_file_with_its_pigment_data() {
     let imp = read_tpl(JS_FILE).unwrap();
-    assert_eq!(imp.presets.len(), 7, "{:?}", imp.warnings);
-    assert!(imp.warnings.iter().any(|w| w.contains("\"Adjust Brush\"") && w.contains("adjustment-brush")), "{:?}", imp.warnings);
+    assert_eq!(imp.presets.len(), 8, "{:?}", imp.warnings);
+    // Pigment (B17): the Adjustment Brush is a tool now, its size the brush's.
+    let adjust = find(&imp, "Adjust Brush");
+    assert_eq!((adjust.tool.as_str(), adjust.class.as_str()), ("adjustmentBrush", "adjustmentBrushTool"));
+    assert!(close(&adjust.options["brush"]["size"], 50.0), "{}", adjust.options);
+    assert!(!imp.warnings.iter().any(|w| w.contains("adjustment-brush")), "{:?}", imp.warnings);
 
     let soft = find(&imp, "Soft Round 30");
     assert_eq!((soft.tool.as_str(), soft.class.as_str()), ("brush", "paintbrushTool"));
@@ -90,7 +94,7 @@ fn reads_the_javascript_apps_file_with_its_pigment_data() {
 #[test]
 fn without_pigment_data_the_photoshop_keys_map() {
     let imp = read_tpl(&without_pigment_data(JS_FILE)).unwrap();
-    assert_eq!(imp.presets.len(), 7, "{:?}", imp.warnings);
+    assert_eq!(imp.presets.len(), 8, "{:?}", imp.warnings);
     let soft = find(&imp, "Soft Round 30");
     let b = &soft.options["brush"];
     // `Opct` and `flow` of the tool object, `Md  ` its mode, the tip from `Brsh`.
@@ -102,8 +106,8 @@ fn without_pigment_data_the_photoshop_keys_map() {
     let gradient = find(&imp, "Red Gradient");
     assert_eq!(gradient.options["toolOptions"], json!({"fill_opacity": 50.0, "gradient_blend_mode": "Overlay"}));
     assert_eq!(find(&imp, "Headline").options["toolOptions"], json!({"type_font": "Inter", "type_size": 36.0}));
-    // Without Pigment's tool id the Adjustment Brush's class is unknown.
-    assert!(imp.warnings.iter().any(|w| w.contains("\"Adjust Brush\"")), "{:?}", imp.warnings);
+    // Pigment (B17): the class the JavaScript app wrote for its Adjustment Brush reads as the tool.
+    assert_eq!(find(&imp, "Adjust Brush").tool, "adjustmentBrush");
 }
 
 /// A file as Photoshop's keys describe it, built here: a class the table does not know, a
@@ -271,4 +275,24 @@ fn the_tool_tables_agree() {
     }
     assert_eq!(class_for_tool("Clone Stamp"), Some("cloneStampTool"));
     assert_eq!(class_for_tool("nothing"), None);
+}
+
+/// Pigment (B17): the JavaScript Adjustment Brush's kind and mode become the tool's options, the
+/// kebab-case kind in Pigment's spelling; the size is the brush's.
+#[test]
+fn the_javascript_adjustment_brush_options_map() {
+    let o: Map<String, Value> = serde_json::from_value(json!({"kind": "hue-saturation", "mode": "subtract", "size": 30})).unwrap();
+    let (tool, options, skipped) = js_tool_preset("adjustment-brush", &o, None, None, None).unwrap();
+    assert_eq!((tool, skipped), ("adjustmentBrush", 0), "{options}");
+    assert_eq!(options["toolOptions"], json!({"adjustment_brush_kind": "hueSaturation", "adjustment_brush_mode": "subtract"}));
+    assert!(close(&options["brush"]["size"], 30.0), "{options}");
+    assert_eq!(js_kind("brightness-contrast"), "brightnessContrast");
+    assert_eq!(js_kind("clarity-dehaze"), "clarityDehaze");
+    assert_eq!(js_kind("levels"), "levels");
+    // A mode it doesn't know is skipped (counted), not passed on.
+    let o: Map<String, Value> = serde_json::from_value(json!({"mode": "sideways"})).unwrap();
+    let (_, options, skipped) = js_tool_preset("adjustment-brush", &o, None, None, None).unwrap();
+    assert_eq!((options.get("toolOptions"), skipped), (None, 1), "{options}");
+    // Its class round-trips through a written file.
+    assert_eq!(tool_for_class("adjustmentBrushTool"), Some("adjustmentBrush"));
 }

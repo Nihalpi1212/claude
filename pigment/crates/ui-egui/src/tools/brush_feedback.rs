@@ -7,7 +7,6 @@
 use craft::behavior::geometry::Homography;
 use craft::behavior::kurbo::Point;
 use craft::ui::canvas::RasterDisplay;
-use craft::ui::canvas_controls::StraightLinePreview;
 use craft::ui::canvas_controls::brush::SourceMarker;
 use craft::ui::contract::Show as _;
 
@@ -68,5 +67,6 @@ fn show_clone_overlay(ui: &mut egui::Ui, app: &mut PhotocraftApp, at: Option<Poi
 fn show_smoothing_string(ui: &mut egui::Ui, app: &PhotocraftApp, rect: egui::Rect) {
     let Some(idx) = app.session.active_index() else { return };
     let Some((brush_end, pointer_end)) = crate::canvas::strokes::live_stroke(app, idx).and_then(|l| l.smoothing_string()) else { return };
-    StraightLinePreview::new(tl!("Smoothing"), Point::new(brush_end[0], brush_end[1]), Point::new(pointer_end[0], pointer_end[1])).dot().show_at(ui, rect);
+    // Pigment (B17): Preferences › Cursors › Brush Leash (shown or not, and its colour).
+    crate::brush_leash::show(ui, app, rect, Point::new(brush_end[0], brush_end[1]), Point::new(pointer_end[0], pointer_end[1]));
 }

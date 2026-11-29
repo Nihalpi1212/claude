@@ -1300,3 +1300,29 @@ fn a_saved_control_port_turns_the_agent_connection_on() {
     assert!(!load(r#"{"integrations":{"controlPort":7878,"connectAgents":false}}"#).connect_agents, "an explicit choice wins");
     assert!(!load("{}").connect_agents, "off by default");
 }
+
+/// Pigment (B17): Preferences › Cursors › Brush Leash: Show Leash While Smoothing and its colour.
+#[test]
+fn brush_leash_preferences_validate_and_round_trip() {
+    let p = Preferences::default();
+    assert!(p.cursors.show_brush_leash);
+    assert_eq!(p.cursors.brush_leash_color, "#4080ff", "the JavaScript Pigment's default");
+    assert!(is_color("cursors.brushLeashColor"));
+    let mut s = Session::new();
+    s.execute("prefs.set", json!({"values": {"cursors.brushLeashColor": "#12ab9f", "cursors.showBrushLeash": false}})).unwrap();
+    for bad in [json!("red"), json!("#12ab9"), json!("#12ab9fz"), json!(3), json!(null)] {
+        assert!(s.execute("prefs.set", json!({"path": "cursors.brushLeashColor", "value": bad})).is_err(), "{bad}");
+    }
+    assert!(s.execute("prefs.set", json!({"path": "cursors.showBrushLeash", "value": "no"})).is_err());
+    assert_eq!(s.execute("prefs.get", json!({"path": "cursors.brushLeashColor"})).unwrap(), json!("#12ab9f"));
+    let mut restored = Session::new();
+    restored.load_prefs_json(&s.prefs_to_json()).unwrap();
+    assert!(!restored.prefs().cursors.show_brush_leash);
+    assert_eq!(restored.prefs().cursors.brush_leash_color, "#12ab9f");
+    // Saved preferences from before the leash read with its defaults.
+    restored.load_prefs_json(r##"{"cursors":{"brushPreviewColor":"#00ff00"}}"##).unwrap();
+    assert!(restored.prefs().cursors.show_brush_leash);
+    assert_eq!((restored.prefs().cursors.brush_preview_color.as_str(), restored.prefs().cursors.brush_leash_color.as_str()), ("#00ff00", "#4080ff"));
+    s.execute("prefs.reset", json!({"path": "cursors.brushLeashColor"})).unwrap();
+    assert_eq!(s.prefs().cursors.brush_leash_color, "#4080ff");
+}

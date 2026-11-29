@@ -294,6 +294,7 @@ pub fn option_keys(tool: Tool) -> &'static [&'static str] {
             )
         }
         Tool::MixerBrush => reset!(mixer_combination),
+        Tool::AdjustmentBrush => reset!(adjustment_brush_kind, adjustment_brush_mode), // Pigment (B17)
         Tool::ColorSampler
         | Tool::Ruler
         | Tool::Note
