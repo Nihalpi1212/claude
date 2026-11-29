@@ -57,6 +57,12 @@ fn mask(app: &PhotocraftApp, x: i32, y: i32) -> f32 {
     st.doc.layer(st.active_layer.unwrap()).unwrap().mask.as_ref().expect("a layer mask").value(x, y)
 }
 
+/// The pixel swatches (upstream keeps a pair for masks, shown while a mask is targeted).
+fn pixel_swatches(app: &PhotocraftApp) -> [[f32; 4]; 2] {
+    let t = &app.session.tools;
+    if t.mask_targeted { t.other_colors } else { [t.foreground, t.background] }
+}
+
 fn steps(app: &PhotocraftApp) -> usize {
     app.session.active().unwrap().history.past_len()
 }
@@ -68,7 +74,7 @@ fn last_step(app: &PhotocraftApp) -> String {
 #[test]
 fn the_first_stroke_makes_one_masked_adjustment_layer_in_one_state() {
     let mut app = app();
-    let (before, colors) = (steps(&app), (app.session.tools.foreground, app.session.tools.background));
+    let (before, colors) = (steps(&app), pixel_swatches(&app));
     stroke(&mut app, 60.0, Modifiers::NONE);
     assert_eq!(adjustments(&app), [("brightnessContrast".to_string(), true)]);
     // White along the stroke, black elsewhere.
@@ -76,7 +82,8 @@ fn the_first_stroke_makes_one_masked_adjustment_layer_in_one_state() {
     assert!(mask(&app, 100, 20) < 0.01 && mask(&app, 100, 100) < 0.01 && mask(&app, 195, 60) < 0.01);
     assert_eq!(steps(&app), before + 1, "the layer and its first stroke are one History state");
     assert_eq!(last_step(&app), "New Brightness/Contrast Layer");
-    assert_eq!((app.session.tools.foreground, app.session.tools.background), colors, "the swatches stay");
+    // The brush paints white without setting a swatch; the pixel pair is kept while the mask is targeted.
+    assert_eq!(pixel_swatches(&app), colors, "the swatches stay");
     assert!(crate::panels::panel_docking::is_shown(&app, "properties"), "Properties opens after the first stroke");
     // One undo takes the layer away, one redo brings it back with its stroke.
     app.run("edit.undo", json!({})).unwrap();
@@ -90,8 +97,9 @@ fn a_second_stroke_paints_the_same_mask_in_a_state_of_its_own() {
     let mut app = app();
     stroke(&mut app, 30.0, Modifiers::NONE);
     let _ = crate::panels::panel_docking::show_panel(&mut app, "properties", Some(false));
-    let after_first = steps(&app);
+    let (after_first, colors) = (steps(&app), (app.session.tools.foreground, app.session.tools.background));
     stroke(&mut app, 90.0, Modifiers::NONE);
+    assert_eq!((app.session.tools.foreground, app.session.tools.background), colors, "a stroke sets no swatch");
     assert_eq!(adjustments(&app).len(), 1, "no second layer");
     assert!(mask(&app, 100, 30) > 0.99 && mask(&app, 100, 90) > 0.99 && mask(&app, 100, 60) < 0.01);
     assert_eq!(steps(&app), after_first + 1);

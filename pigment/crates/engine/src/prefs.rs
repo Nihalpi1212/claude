@@ -1397,7 +1397,7 @@ pub const DEFAULT_TOOLBAR: &[&[&str]] = &[
     &["Frame"],
     &["Eyedropper", "ColorSampler", "Ruler", "Note", "Count"],
     &["SpotHealing", "Remove", "Healing", "Patch", "ContentAwareMove", "RedEye"],
-    &["Brush", "Pencil", "ColorReplacement", "MixerBrush"],
+    &["Brush", "Pencil", "ColorReplacement", "MixerBrush", "AdjustmentBrush"], // Pigment (B17): the Adjustment Brush
     &["CloneStamp", "PatternStamp"],
     &["HistoryBrush", "ArtHistoryBrush"],
     &["Eraser", "BackgroundEraser", "MagicEraser"],
