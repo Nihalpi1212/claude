@@ -1891,6 +1891,61 @@ catalogue in `menu_catalog.rs` does not list it); the JavaScript Pigment had it,
 | `crates/ui-egui/src/dialogs/filter_dialog.rs` | `"filter.sharpen.shakeReduction"` in `FULL_RESOLUTION_PREVIEW` |
 | `crates/ui-egui/src/menus/items.rs` | `("filter.sharpen.shakeReduction", "filter.sharpen.sharpenMore")` in `PLACE_AFTER` |
 
+### Select › Focus Area and Select and Mask's Object Aware
+
+PORTS-B B14 (rows 29–31, REBASE-BR2 "B14"). Upstream had `select.focusArea` with In-Focus Range and Image Noise Level
+in the generic form, and Select and Mask with Color Aware only (#2788).
+- **Auto range and noise** (`crates/algo/src/segment/focus/auto.rs`, new; tests in `focus/auto/tests.rs`):
+  `focus::focus_area_with(sampler, canvas, Threshold::Range(r) | Auto, Noise::Level(n) | Auto)` returns the region
+  and the range and noise it used. Auto range is Otsu's threshold of the sharpness map turned back into the range
+  that gives it (0.5 when the map has no split); Auto noise is 1.5 × the 20th percentile of the noise-free map.
+  `focus_area` is now its wrapper and gives the same bytes as before.
+- **The command** (`crates/engine/src/cmd/smartselect_cmds/focus_more.rs`, new; tests in `focus_more_tests.rs`):
+  `select.focusArea` takes `autoRange`, `autoNoise`, `softenEdge` and `output` (Select and Mask's six outputs). A
+  call without them runs upstream's body unchanged (`.atn` playback, old journals); the old keys keep their clamp,
+  the new ones are strict (`BadParams`). Soften Edge is a 1 px Gaussian feather of the focus area. **Choice
+  recorded:** REBASE-BR2 said to reuse upstream's `soften_edge` (Object Selection's Hard Edge off); its ramp is made
+  for a hard mask, and on Focus Area's edge, already soft, it steepens the edge (measured: fewer soft pixels), so the
+  feather the spec first named is used. Output other than the selection applies the mode to the current selection
+  first; finding nothing changes nothing. The reply gives the `range` and `noise` used.
+- **Select and Mask's output, shared** (`smartselect_cmds/output.rs`, new): `refine_edge`'s output block, moved
+  unchanged into `output::output(s, label, output, region, pixels)`; `refine_edge` calls it with decontamination as
+  `pixels`, Focus Area with the source.
+- **Refine Mode** (`crates/algo/src/matting/object_aware.rs`, new; tests in `object_aware/tests.rs`):
+  `RefineParams.mode: RefineMode` (`color`, the default, upstream's refinement byte for byte; `object`, the JavaScript
+  Pigment's `detectEdge` blend: a guided filter fitted on trusted pixels, weight 1 outside the band and 0.02 inside,
+  moved 25% towards a projection on the local foreground and background colours). `select.refineEdge` takes
+  `"refineMode":"color|object"="color"` (strict). Object Aware's window is 1.5 × the radius (at most 96 px), and the
+  tile halo grows to match, so tiles equal a whole-image run.
+- **The dialog** (`crates/ui-egui/src/dialogs/focus_area_ui.rs`, new; tests in `focus_area_ui/tests.rs`): a framework
+  parameter dialog (View; Parameters: In-Focus Range, Auto; Advanced: Image Noise Level, Auto; Output: Soften Edge,
+  Output To; a Select and Mask… footer button). The canvas shows the chosen view behind it: the framework's
+  `MaskViewMode` recipes through `select_mask_view::show_coverage`, Reveal Layer the recipe with `hidden` (Pigment
+  cannot add a `MaskViewMode` variant), Marching Ants the focus area's ants in place of the selection's. The preview
+  runs the command on the document (a reduced copy above 5 MP, scaled back); Auto writes what it picked into its
+  greyed slider. OK is one journaled `select.focusArea` step with the dialog's values, the values remembered.
+  **Choice recorded:** the View and the Auto boxes are remembered with the rest (the JavaScript Pigment remembered
+  them); Auto is on, Soften Edge off and the view Overlay at first open.
+- **Blocked by the framework:** the Select and Mask workspace (craft-imaging `SelectMaskWorkspace`) draws Refine Mode
+  with Object Aware disabled, and its `RefineSettings` and `SelectMaskCommand` carry no mode, so the workspace always
+  refines Color Aware; `refineMode: "object"` is reachable from scripts, MCP and Actions. When craft-libs adds the
+  opt-in, `select_mask_ui::command_params` adds the key (one line). The request is in planpc/build/PKG-port-B14.md.
+- **Not built:** Focus Area's add and subtract brushes (a separate row, out of PORTS-B's scope).
+
+| Upstream file | Hook |
+|---|---|
+| `crates/algo/src/segment/focus.rs` | `mod auto;` and its `pub use`; `focus_area` is a one-line wrapper of the new `focus_area_with`, whose body is upstream's with two lines (`auto::sharpness_for`, `auto::threshold_for`) in place of the `sharpness` and threshold lines, and `Picked` in the returns |
+| `crates/algo/src/matting.rs` | `RefineParams.mode` (field and `Default`); `.max(object_aware::halo(self))` in `halo`; `pub mod object_aware;` and `pub use object_aware::RefineMode;`; in `refine_buffer_with` the `if p.mode == RefineMode::Object` choice of the estimate; `..Default::default()` in one test literal |
+| `crates/engine/src/cmd/smartselect_cmds.rs` | moved, not changed: `refine_edge`'s output block is `output::output(...)`; `focus_area`'s first line hands calls with new keys to `focus_more::run`; `refine_edge` sets `mode` from `focus_more::refine_mode`; `mode: RefineMode::Color` in `refine_params` and `ENHANCE`; the `RefineMode` import, the `LayerMask` import dropped; `mod focus_more; mod output;` and the tests module; the two spec strings |
+| `crates/engine/src/cmd/cutout_cmds.rs` | `mode: matting::RefineMode::Color` in `REFINE` |
+| `crates/ui-egui/src/lib.rs` | the `focus_area` field |
+| `crates/ui-egui/src/app.rs` | `focus_area: None` |
+| `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod focus_area_ui;`; `super::focus_area_ui::FAMILY` in `PARAM_FAMILIES` |
+| `crates/ui-egui/src/menus/invoke.rs` | the `select.focusArea` arm (no params: the dialog) |
+| `crates/ui-egui/src/canvas/display.rs` | the `focus_area_ui::display_doc` line in `display_doc_live` |
+| `crates/ui-egui/src/canvas/document_display.rs` | `selection_controls`: `focus_area_ui::selection_overlay` first |
+| `crates/ui-egui/src/canvas/select_mask_view.rs` | `show_coverage`, a wrapper of the private `show` |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):

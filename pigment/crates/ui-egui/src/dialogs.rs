@@ -122,6 +122,8 @@ pub(crate) mod params {
         super::type_paragraph_dialogs::FAMILY,
         // Pigment (B6): the Type tools' Paragraph Text Size (⌥-click)
         super::paragraph_size_ui::FAMILY,
+        // Pigment (B14): Select › Focus Area…
+        super::focus_area_ui::FAMILY,
         crate::actions::playback::FAMILY,
         crate::actions::menu_item::FAMILY,
         crate::smart_svg_ui::family(),
@@ -808,6 +810,7 @@ pub(crate) mod pattern_fill_ui;
 pub mod preset_group_prompt;
 // Pigment: Preset Manager for every kind (P1a)
 pub(crate) mod lens_correction_ui;
+pub(crate) mod focus_area_ui; // Pigment: Select › Focus Area (B14)
 pub mod missing_fonts_ui; // Pigment (B7)
 pub mod paragraph_size_ui; // Pigment (B6)
 pub mod preset_manager_ui;

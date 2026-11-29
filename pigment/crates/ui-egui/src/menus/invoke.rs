@@ -547,6 +547,8 @@ pub(crate) fn invoke_unguarded(app: &mut PhotocraftApp, ctx: &egui::Context, id:
             }
             Ok(dialog_reply(crate::fill_ui::open(app)))
         }
+        // Pigment (B14): Select › Focus Area… from the menu: its dialog (with params: the engine directly).
+        crate::dialogs::focus_area_ui::COMMAND if params.as_object().is_none_or(|o| o.is_empty()) => Ok(dialog_reply(crate::dialogs::focus_area_ui::open(app)?)),
         // Photoshop's workspace (select_mask_ui); `distort_ui::menu` routes it first.
         "select.selectAndMask" => {
             crate::select_mask_ui::open(app).map(|_| json!({"selectAndMask": crate::distort_ui::workspace_fields(app, "select.selectAndMask")}))

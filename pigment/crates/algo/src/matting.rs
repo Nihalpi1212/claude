@@ -1136,8 +1136,10 @@ mod tests {
         let mut mask = Surface::new(PixelFormat::GRAY8);
         mask.fill_rect(Rect::new(-3, 4, 310, 210), &[1.0]);
         mask.fill_rect(Rect::new(64, 50, 130, 90), &[0.25]);
-        for params in [RefineParams::default(), RefineParams { radius: 4.0, smart_radius: true, smooth: 10.0, feather: 2.0, contrast: 20.0, shift_edge: -15.0, ..Default::default() }]
-        {
+        for params in [
+            RefineParams::default(),
+            RefineParams { radius: 4.0, smart_radius: true, smooth: 10.0, feather: 2.0, contrast: 20.0, shift_edge: -15.0, ..Default::default() },
+        ] {
             let dense = refine_mask(&sampler, &surface_reader(&mask), mask.content_bounds(), canvas, &params).expect("dense");
             let sparse = refine_surface(&sampler, &mask, canvas, &params, None).expect("allocation").expect("sparse");
             assert_eq!(sparse.to_interleaved(canvas), region_surface(&dense).to_interleaved(canvas));

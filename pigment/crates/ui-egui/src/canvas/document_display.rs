@@ -467,6 +467,10 @@ fn pasteboards(app: &mut PhotocraftApp, ui: &mut egui::Ui, rect: Rect, idx: usiz
 
 /// The selection's marching ants, the Layer Edges outline and the pixel grid.
 fn selection_controls(app: &mut PhotocraftApp, ui: &mut egui::Ui, rect: Rect, idx: usize, label: &str) {
+    // Pigment (B14): while Focus Area is open its view replaces the selection (the focus area's ants in Marching Ants).
+    if crate::dialogs::focus_area_ui::selection_overlay(app, ui, rect, idx, label) {
+        return;
+    }
     let ants = ants_shown(app, idx);
     if let Some(state) = app.session.documents().get(idx) {
         let doc = state.doc.clone();
