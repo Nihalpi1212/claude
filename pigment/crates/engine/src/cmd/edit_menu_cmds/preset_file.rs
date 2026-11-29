@@ -202,6 +202,7 @@ fn style_patterns(s: &mut Session, file: &mut PresetFile, cmd: &str) -> Result<(
     let effects: Vec<photocraft_doc::Effect> = file.styles.iter().flat_map(|g| &g.items).flat_map(|st| st.effects.iter().cloned()).collect();
     for (name, id) in photocraft_io::asl_map::referenced_patterns(&effects) {
         let key = if id.is_empty() { &name } else { &id };
+        eprintln!("DBG2 {name:?} {id:?} {:?}", crate::pattern_cmds::resolve(s, key).map(|p| p.id));
         let Some(pat) = crate::pattern_cmds::resolve(s, key).filter(|_| !key.is_empty()) else { continue };
         if crate::pattern_cmds::is_pristine_builtin(&pat, &builtins) || file.patterns.iter().any(|e| e.id == pat.id) {
             continue;

@@ -325,6 +325,7 @@ fn styles_carry_the_patterns_they_use() {
     };
     // Export/Import Presets with Styles alone, both ways.
     let file = s.execute(CMD, json!({"action": "export", "kinds": ["styles"]})).unwrap();
+    eprintln!("DEBUG {} {:?}", file["data"], s.presets.styles.iter().find(|g| g.name == "Mine").map(|g| &g.items[0].effects));
     assert_eq!(file["data"]["patterns"].as_array().map(Vec::len), Some(1), "the file holds the pattern the style uses");
     let mut t = Session::new();
     let r = t.execute(CMD, json!({"action": "import", "kinds": ["styles"], "data": file["data"]})).unwrap();
