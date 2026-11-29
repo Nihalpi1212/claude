@@ -6,8 +6,7 @@ REBASE-BR2 "B15" (which wins). Group BR2's third package (the spec's order: B14,
 ## Commits (pushed to `claude/pigment-photocraft`)
 
 - `aa2c716e`: Pigment shape pattern paints and polygon smoothing (B15), engine, geometry and files.
-- the interface commit (see the schema's commit list; its sha is in `git log`): Pigment shape Pattern tab and polygon
-  gear (B15), interface and docs.
+- `d7a7d6b0`: Pigment shape Pattern tab and polygon gear (B15), interface and docs.
 
 I did not wait for CI on the last push.
 
@@ -159,8 +158,16 @@ Interface part: `tools/shape_paint_ui.rs`, `tools/shape_options.rs`, `tools/vect
   default; the Star gear sets both flags; the Polygon gear greys Smooth Star Indents and the Rectangle has no gear;
   the gear edits a star selected with Path Selection in one step.
 - Runs (all with `-j 4` or nextest `-j 3` for the interface, `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
-  CARGO_PROFILE_TEST_STRIP=symbols`, `TMPDIR=/dev/shm/pt`, CI's `CRAFT_I18N_DIR` and `CRAFT_FONTS_DIR`): see the
-  schema's tests field for the counts.
+  CARGO_PROFILE_TEST_STRIP=symbols`, `TMPDIR=/dev/shm/pt`, CI's `CRAFT_I18N_DIR` and `CRAFT_FONTS_DIR`):
+  - vector, doc, compose, engine, io, format nextest `--lib --bins --tests --features photocraft-io/heif`: 7594 run,
+    7593 passed, 1 failed: `legacy_pigment_render::tests::cancelling_the_open_stops_the_smart_filters`, the
+    container-only timing failure every BR1 and BR2 package recorded (CI passes it).
+  - Panic hunt (`--test panic_hunt -- --ignored`): passed (after the engine commit).
+  - Interface, whole suite (`nextest --profile ci -j 3 --lib --bins --tests --features photocraft-io/heif`): 3949 run,
+    3948 passed, 1 failed, 6 skipped. The failure is `it ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text`
+    ("not enough working memory"), the container's (B14's notes; CI passed it on B16's push).
+  - The new UI tests alone: 13 of 13; shape, star, polygon, vector_ui, corner and paint interface tests before the
+    interface work: 513 of 513.
 
 ## Checks
 
