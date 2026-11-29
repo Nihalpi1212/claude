@@ -147,13 +147,7 @@ pub(crate) struct LensApp {
 
 /// The grid the workspace opens with: the remembered one, else the JavaScript Pigment's defaults.
 pub(crate) fn remembered_grid(app: &PhotocraftApp) -> GridPrefs {
-    app.session
-        .prefs()
-        .dialogs
-        .get(PREFS_KEY)
-        .and_then(|v| serde_json::from_value::<GridPrefs>(v.clone()).ok())
-        .unwrap_or_default()
-        .sanitized()
+    app.session.prefs().dialogs.get(PREFS_KEY).and_then(|v| serde_json::from_value::<GridPrefs>(v.clone()).ok()).unwrap_or_default().sanitized()
 }
 
 fn persist_grid(app: &mut PhotocraftApp, grid: &GridPrefs) {

@@ -229,22 +229,24 @@ fn the_preview_corrects_the_proxy_and_the_workspace_draws() {
     open_menu(&mut app);
     let source = app.lens_correction.as_ref().unwrap().source.clone();
     assert!(source.corrected().is_none(), "nothing until the first job");
-    let params = LensFields { distortion: 60.0, green_magenta: 40.0, ..LensFields::default() }.params();
-    source.state().run(&params).unwrap();
-    assert!(source.corrected().is_some());
-    let original = preview_surface(&source.proxy, source.pf, &source.target, None, &LensFields::default().params()).unwrap();
-    let corrected = preview_surface(&source.proxy, source.pf, &source.target, None, &params).unwrap();
-    assert_ne!(original.read_region(source.pf), corrected.read_region(source.pf));
-    // The workspace draws on the app's dialog host (tools, tabs, the grid on), and the preview job lands.
-    ui(&mut app, json!({"set": {"grid": true}})).unwrap();
+    // The workspace draws on the app's dialog host (tools, tabs, the grid on), starts its preview job and the job lands.
+    ui(&mut app, json!({"set": {"grid": true, "greenMagenta": 40}})).unwrap();
     for _ in 0..3 {
         crate::canvas::testing::frame(&mut app);
     }
     ui(&mut app, json!({"waitPreview": true})).unwrap();
-    for _ in 0..2 {
-        crate::canvas::testing::frame(&mut app);
-    }
-    assert!(app.lens_correction.is_some(), "still open after drawing");
+    crate::canvas::testing::frame(&mut app);
+    assert!(source.corrected().is_some(), "the pass started the preview job");
+    let id = app.lens_correction.as_ref().unwrap().id;
+    let hosted = app.framework.dialogs.get_by_id::<Hosted>(id).unwrap();
+    assert!(craft::ui::dialog::StackDialog::canvas(hosted).is_some(), "the workspace showed its canvas");
+    // The job corrects the proxy with the fields.
+    let params = LensFields { distortion: 60.0, green_magenta: 40.0, ..LensFields::default() }.params();
+    source.state().run(&params).unwrap();
+    let original = preview_surface(&source.proxy, source.pf, &source.target, None, &LensFields::default().params()).unwrap();
+    let corrected = preview_surface(&source.proxy, source.pf, &source.target, None, &params).unwrap();
+    assert_ne!(original.read_region(source.pf), corrected.read_region(source.pf));
     ui(&mut app, json!({"cancel": true})).unwrap();
     take_now(&mut app);
+    assert!(app.lens_correction.is_none());
 }

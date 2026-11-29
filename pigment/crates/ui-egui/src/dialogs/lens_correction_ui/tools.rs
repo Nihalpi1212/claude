@@ -51,7 +51,7 @@ impl Picture {
         (self.canvas[0].hypot(self.canvas[1]) / 2.0).max(1.0)
     }
 
-    fn to_document(&self, p: Point) -> [f64; 2] {
+    fn in_document(&self, p: Point) -> [f64; 2] {
         [p.x * self.scale[0], p.y * self.scale[1]]
     }
 
@@ -184,7 +184,7 @@ impl CanvasTool for StraightenTool {
         let Some([a, _]) = self.drag.take() else { return };
         let (Some(b), Some(space)) = (canvas_point(cx, pointer), cx.space()) else { return };
         if space.view.to_screen(a).distance(space.view.to_screen(b)) > DRAG_MINIMUM {
-            let tilt = photocraft_algo::lens::straighten_angle(self.picture.to_document(a), self.picture.to_document(b));
+            let tilt = photocraft_algo::lens::straighten_angle(self.picture.in_document(a), self.picture.in_document(b));
             if tilt.is_finite() {
                 self.edits.push(LensEdit::Straighten(tilt));
             }
@@ -239,7 +239,7 @@ impl CanvasTool for MoveGridTool {
 
     fn drag(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
         let (Some((p0, o0)), Some(at)) = (self.press, canvas_point(cx, pointer)) else { return };
-        let [dx, dy] = self.picture.to_document(Point::new(at.x - p0.x, at.y - p0.y));
+        let [dx, dy] = self.picture.in_document(Point::new(at.x - p0.x, at.y - p0.y));
         let next = [(o0[0] + dx).round(), (o0[1] + dy).round()];
         if next != self.offset {
             self.offset = next;

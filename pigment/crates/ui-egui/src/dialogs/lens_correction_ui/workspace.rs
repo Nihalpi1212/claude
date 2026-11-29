@@ -17,7 +17,7 @@ use craft::theme::Srgba;
 use craft::ui::canvas::{CanvasTool, HandTool, NavigationOptions, RasterSource, ToolHost, ViewCommands, ZoomTool};
 use craft::ui::canvas_controls::CanvasGrid;
 use craft::ui::choice::{Checkbox, Swatch};
-use craft::ui::contract::{Bind, CollectionEvent, CommandSet, Entry, Remember as _, Show as _, ShowCollection as _, ShowContainer as _};
+use craft::ui::contract::{Bind, CollectionEvent, CommandSet, Entry, Props as _, Remember as _, Show as _, ShowCollection as _, ShowContainer as _};
 use craft::ui::dialog::{
     FieldRefusal, FullWindowCanvas, FullWindowDialog, FullWindowSide, FullWindowStatus, FullWindowTitle, FullWindowView, FullWindowWorkspace,
     FullWindowZoomBar, WorkspaceCx, WorkspacePass, serde_fields, set_serde_field,
@@ -327,7 +327,9 @@ fn check(ui: &mut Ui, label: &'static str, value: &mut bool) {
 
 fn choice(ui: &mut Ui, label: &'static str, value: &mut String, keys: &[(&'static str, &'static str)]) {
     let entries: Vec<Entry<String>> = keys.iter().map(|(k, l)| Entry::new((*k).to_owned(), Label::from(tl!(*l)))).collect();
-    if let Some(picked) = Select::new(tl!(label).to_string(), Bind::given(value.clone()), &entries).id_salt(("pigment.lensCorrection", label)).show(ui).value().cloned() {
+    if let Some(picked) =
+        Select::new(tl!(label).to_string(), Bind::given(value.clone()), &entries).id_salt(("pigment.lensCorrection", label)).show(ui).value().cloned()
+    {
         *value = picked;
     }
 }
@@ -338,7 +340,12 @@ fn auto_tab(ui: &mut Ui, f: &mut LensFields) {
     check(ui, "Chromatic Aberration", &mut f.correct_ca);
     check(ui, "Vignette", &mut f.correct_vignette);
     check(ui, "Auto Scale Image", &mut f.auto_scale);
-    choice(ui, "Edge", &mut f.edge, &[("transparency", "Transparency"), ("edgeExtension", "Edge Extension"), ("black", "Black Color"), ("white", "White Color")]);
+    choice(
+        ui,
+        "Edge",
+        &mut f.edge,
+        &[("transparency", "Transparency"), ("edgeExtension", "Edge Extension"), ("black", "Black Color"), ("white", "White Color")],
+    );
     choice(ui, "Lens Profile", &mut f.profile, &[("none", "None"), ("auto", "Auto (from the camera data)"), ("generic", "Generic")]);
     SliderField::new(tl!("Focal Length"), Bind::bound(&mut f.focal_length), 0.0..=400.0).step(1.0).show(ui);
 }
@@ -396,9 +403,10 @@ impl FullWindowWorkspace for LensCorrectionWorkspace {
                 let key = (snapshot.to_string(), revision);
                 let status = cx.pending(key, || source.preview_job(&snapshot)).clone();
                 FullWindowSide::new(tl!("Lens Correction")).show(ui, |ui, _| {
-                    let strip = TabStrip::new(tl!("Lens Correction")).kind(TabKind::Text).shown(tab.get()).show_items(ui, &Tabs, &mut |key, _| {
-                        Tab::new(Label::from(if *key == 0 { tl!("Auto Correction") } else { tl!("Custom") }))
-                    });
+                    let strip = TabStrip::new(tl!("Lens Correction"))
+                        .kind(TabKind::Text)
+                        .shown(tab.get())
+                        .show_items(ui, &Tabs, &mut |key, _| Tab::new(Label::from(if *key == 0 { tl!("Auto Correction") } else { tl!("Custom") })));
                     for event in strip.response.events {
                         if let CollectionEvent::Selection(SelectionChange::Set(keys)) = event
                             && let Some(key) = keys.into_iter().last()
@@ -407,7 +415,11 @@ impl FullWindowWorkspace for LensCorrectionWorkspace {
                         }
                     }
                     let mut f = fields.borrow_mut();
-                    if tab.get() == 0 { auto_tab(ui, &mut f) } else { custom_tab(ui, &mut f) }
+                    if tab.get() == 0 {
+                        auto_tab(ui, &mut f)
+                    } else {
+                        custom_tab(ui, &mut f)
+                    }
                     if let Some(reason) = &failed {
                         craft::ui::display::Text::new(reason.clone()).show(ui);
                     }
@@ -463,7 +475,8 @@ impl FullWindowWorkspace for LensCorrectionWorkspace {
                                 SliderField::new(tl!("Size"), Bind::bound(&mut size), 8.0..=512.0).step(1.0).show(ui);
                                 g.grid_size = (size.round() as u32).clamp(*GRID_SIZES.start(), *GRID_SIZES.end());
                                 let color = g.color();
-                                let swatch = Swatch::new(tl!("Color"), Mixed::Same(color)).picker(GRID_COLOR).id_salt("pigment.lensCorrection.gridColor").show(ui);
+                                let swatch =
+                                    Swatch::new(tl!("Color"), Mixed::Same(color)).picker(GRID_COLOR).id_salt("pigment.lensCorrection.gridColor").show(ui);
                                 if let Some(request) = swatch.pick_color {
                                     events.borrow_mut().push(LensEvent::PickColor(request.title(tl!("Grid Color"))));
                                 }
