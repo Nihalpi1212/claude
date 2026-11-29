@@ -209,7 +209,9 @@ fn a_dialog_set_of_paths_reaches_the_command_on_ok() {
 // --- Through the real canvas and dialog ------------------------------------------------------------------------
 
 /// The canvas and the dialogs, as the window draws them, at 100 % with short steps so two clicks can be a double-click.
-fn harness() -> Harness<'static, Box<PhotocraftApp>> {
+/// Document x `centre` shows in the middle of the window, so the points pressed (300 px left of it and more) are
+/// left of the dialog.
+fn harness(centre: f32) -> Harness<'static, Box<PhotocraftApp>> {
     let mut app = app(400, 300);
     app.sync_views();
     app.ui.extras.rulers = false;
@@ -228,7 +230,7 @@ fn harness() -> Harness<'static, Box<PhotocraftApp>> {
     h.run_steps(4);
     let v = &mut h.state_mut().ui.views[0];
     v.zoom = 1.0;
-    v.center = [600.0, 150.0];
+    v.center = [centre, 150.0];
     v.clear_pending();
     h.run_steps(2);
     h
@@ -255,7 +257,7 @@ fn dialog_paths(h: &Harness<'static, Box<PhotocraftApp>>) -> BlurPaths {
 
 #[test]
 fn click_click_double_click_on_the_canvas_makes_a_two_point_path() {
-    let mut h = harness();
+    let mut h = harness(600.0);
     crate::filter_dialog::open(h.state_mut(), PATH).unwrap();
     h.run_steps(6);
     let seeded = dialog_paths(&h);
@@ -289,4 +291,44 @@ fn click_click_double_click_on_the_canvas_makes_a_two_point_path() {
     }
     // Nothing ran yet: the dialog is still open and the document untouched.
     assert!(h.state().session.journal.iter().all(|(c, _)| c != PATH));
+}
+
+fn press_drag_release(h: &mut Harness<'static, Box<PhotocraftApp>>, from: (f64, f64), to: (f64, f64)) {
+    let at = screen(h, from.0, from.1);
+    h.event(egui::Event::PointerMoved(at));
+    h.run_steps(1);
+    h.event(egui::Event::PointerButton { pos: at, button: Button::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.run_steps(1);
+    for n in 1..=4 {
+        let t = f64::from(n) / 4.0;
+        h.event(egui::Event::PointerMoved(screen(h, from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t)));
+        h.run_steps(1);
+    }
+    let end = screen(h, to.0, to.1);
+    h.event(egui::Event::PointerButton { pos: end, button: Button::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(2);
+}
+
+#[test]
+fn dragging_on_the_canvas_curves_a_new_point_and_sets_an_end_speed() {
+    let mut h = harness(900.0);
+    crate::filter_dialog::open(h.state_mut(), PATH).unwrap();
+    h.run_steps(6);
+    // The seeded path runs from (80, 150) to (320, 150) at speed 50: its end arrow's tip is at (370, 150).
+    press_drag_release(&mut h, (370.0, 150.0), (390.0, 150.0));
+    let model = dialog_paths(&h);
+    assert_eq!(model.paths.len(), 1, "the arrow drag adds no path: {model:?}");
+    let ends = model.paths[0].end_speeds.expect("the end speed was set");
+    assert_eq!(ends[0], 50.0);
+    assert!((ends[1] - 70.0).abs() <= 1.0, "{ends:?}");
+    // A press on the image away from the path starts a new one; the drag from it pulls out the handles.
+    press_drag_release(&mut h, (330.0, 60.0), (360.0, 60.0));
+    let model = dialog_paths(&h);
+    assert_eq!(model.paths.len(), 2, "{model:?}");
+    let point = &model.paths[1].points[0];
+    let near = |a: Option<Point>, b: Point| a.is_some_and(|a| a.distance(b) < 0.5);
+    assert!(near(point.handle_out, p(360.0, 60.0)) && near(point.handle_in, p(300.0, 60.0)), "{point:?}");
+    assert!(model.drawing && model.selected == Some(1));
+    // The drags are dialog edits: no history step.
+    assert_eq!(h.state().session.active().unwrap().history.past_len(), 0);
 }

@@ -311,7 +311,8 @@ fn path_of(model: &BlurPaths, v: &Value) -> Option<BlurPath> {
                 .collect()
         })
         .unwrap_or_default();
-    let points = if knots.len() >= 2 {
+    // A path being drawn may have one point; its handles are kept all the same.
+    let points = if !knots.is_empty() {
         knots
     } else {
         let listed = v.get("points").and_then(Value::as_array);
@@ -530,9 +531,7 @@ pub(crate) fn overlay(app: &mut PhotocraftApp, ui: &mut egui::Ui, at: egui::Rect
     let Some(dialog) = app.framework.dialogs.get_mut::<HostedParamDialog>() else { return };
     let mut model = paths_of(dialog.fields(), bounds);
     let before = model.clone();
-    ui.scope_builder(egui::UiBuilder::new().max_rect(at), |ui| {
-        PathBlurOverlay::new(tl!("Blur Paths"), Bind::bound(&mut model)).show(ui);
-    });
+    PathBlurOverlay::new(tl!("Blur Paths"), Bind::bound(&mut model)).show_at(ui, at);
     if model != before {
         write_paths(&model, |k, v| dialog.set_field(k, v));
     }
