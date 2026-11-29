@@ -142,3 +142,23 @@ fn saving_again_and_again_keeps_one_description() {
     let kept = merge_into(Some(&shared), None).unwrap();
     assert!(kept.contains("<app:arc>7</app:arc>") && kept.contains("rdf:Description rdf:about"), "{kept}");
 }
+
+#[test]
+fn a_property_nested_in_another_is_removed_once_and_the_rest_kept() {
+    // BT-3: the attribute form inside the element form's body, then text with multi-byte characters.
+    let packet = format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pigment="{NAMESPACE}" xmlns:dc="http://purl.org/dc/elements/1.1/"><pigment:typeExtra> pigment:typeExtra="1"</pigment:typeExtra><dc:title>aéééééééééé</dc:title></rdf:Description></rdf:RDF></x:xmpmeta>"#
+    );
+    let cleared = merge_into(Some(&packet), None).unwrap();
+    assert!(cleared.contains("<dc:title>aéééééééééé</dc:title>") && !cleared.contains("typeExtra"), "{cleared}");
+    let v = json!({"systemLayout": true});
+    let replaced = merge_into(Some(&packet), Some(&v)).unwrap();
+    assert!(replaced.contains("<dc:title>aéééééééééé</dc:title>"), "{replaced}");
+    assert_eq!(replaced.matches("<pigment:typeExtra>").count(), 1, "{replaced}");
+    assert!(!replaced.contains("pigment:typeExtra="), "{replaced}");
+    assert_eq!(read(&replaced), Some(v));
+    // ASCII after the element: the bytes after it are kept, not cut.
+    let ascii = packet.replace("aéééééééééé", "a title of some length");
+    let cleared = merge_into(Some(&ascii), None).unwrap();
+    assert!(cleared.contains("<dc:title>a title of some length</dc:title></rdf:Description>"), "{cleared}");
+}

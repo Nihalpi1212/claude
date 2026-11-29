@@ -280,7 +280,17 @@ fn find(packet: &str) -> Vec<(Range<usize>, String)> {
             }
         }
     }
-    out.sort_by_key(|(r, _)| r.start);
+    // Outermost first, and none inside another (BT-3: an attribute form in an element's body, or
+    // two prefixes for the namespace), so `merge_into` removes each range exactly once.
+    out.sort_by_key(|(r, _)| (r.start, std::cmp::Reverse(r.end)));
+    let mut end = 0;
+    out.retain(|(r, _)| {
+        let keep = r.start >= end;
+        if keep {
+            end = r.end;
+        }
+        keep
+    });
     out
 }
 
@@ -356,6 +366,9 @@ pub fn merge_into(packet: Option<&str>, value: Option<&Value>) -> Option<String>
     }
     let mut x = packet.to_string();
     for (r, _) in found.iter().rev() {
+        if r.end > x.len() || !x.is_char_boundary(r.start) || !x.is_char_boundary(r.end) {
+            return Some(packet.to_string());
+        }
         x.replace_range(r.clone(), "");
     }
     drop_empty_descriptions(&mut x);
