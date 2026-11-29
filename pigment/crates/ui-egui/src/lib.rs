@@ -377,6 +377,8 @@ pub struct PhotocraftApp {
     pub(crate) snap_spacing: Option<canvas::snap_spacing::Cache>,
     /// Pigment: the open Filter › Lens Correction workspace (`dialogs::lens_correction_ui`).
     pub(crate) lens_correction: Option<dialogs::lens_correction_ui::LensApp>,
+    /// Pigment: the open Select › Focus Area dialog and its preview (`dialogs::focus_area_ui`).
+    pub(crate) focus_area: Option<dialogs::focus_area_ui::State>,
     /// Object Selection › Object Finder: the hover preview (`object_finder`).
     pub(crate) object_finder: Option<object_finder::Finder>,
     /// A blend mode hovered in the Layers panel, shown live (`blend_preview`).

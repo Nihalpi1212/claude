@@ -111,6 +111,10 @@ pub(crate) fn display_doc_live(app: &mut PhotocraftApp, idx: usize, live: LivePr
     if let Some(shown) = crate::frame_tool::display_doc(app, idx) {
         return shown;
     }
+    // Pigment (B14): Select › Focus Area's view of the focus area.
+    if let Some(shown) = crate::dialogs::focus_area_ui::display_doc(app, idx) {
+        return shown;
+    }
     if let Some(shown) = crate::type_panels_ui::color_picker::display_doc(app, idx) {
         return shown;
     }

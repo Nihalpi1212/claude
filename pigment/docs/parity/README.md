@@ -173,9 +173,9 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Lens Correction: Custom tab (Fix Green/Magenta Fringe) | Done | Done in 0.6: Auto Correction and Custom tabs, with Fix Green/Magenta Fringe beside Red/Cyan and Blue/Yellow | B12 |
 | Lens Correction: Preview, Show Grid, grid size and colour | Done | Done in 0.6: Preview, Show Grid, Size (8–512 px) and Color under the preview, the grid remembered between opens | B12 |
 | Sharpen: Shake Reduction | Approximate | Done in 0.6: Blur Trace Bounds, Source Noise (Auto, Low, Medium, High), Smoothing and Artifact Suppression, a Blur Trace preview, and up to 8 trace regions for scripts; no Detail loupe and no region rectangles on the canvas | B13 |
-| Focus Area: View modes | Partial | Missing | B14 |
-| Focus Area: parameters and output | Approximate | Partial: In-Focus Range and Image Noise Level only | B14 |
-| Select and Mask: Object Aware | Approximate | Partial: Color Aware only | B14 |
+| Focus Area: View modes | Partial | Done in 0.6: Marching Ants, Overlay, On Black, On White, Black & White, On Layers and Reveal Layer on the canvas behind the dialog | B14 |
+| Focus Area: parameters and output | Approximate | Done in 0.6: In-Focus Range and Image Noise Level with Auto, Soften Edge, Output To (the six outputs) and Select and Mask…; no add and subtract brushes | B14 |
+| Select and Mask: Object Aware | Approximate | Partial in 0.6: `select.refineEdge` takes `refineMode: "object"` (a classical approximation, no learned model) from scripts, MCP and Actions; the workspace's Refine Mode radio is the framework's and still greys Object Aware | B14 |
 
 ### Formats, colour and automation (6 besides the AI)
 
@@ -230,7 +230,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 The specifications drop a few parts on purpose: native Wayland pen input, Adobe's own action sets
 other than Default Actions, Photoshop's `.sta` and `.hdt` files, AVIF writing (Pigment 0.4 could
 not write AVIF either), and an Object Aware mode with a learned model (a classical approximation
-is planned, labelled as such).
+ships in 0.6, labelled as such).
 
 ## How this was measured
 

@@ -257,6 +257,13 @@ fn veil(name: &str, color: Color, opacity: f32, mask: Option<Surface>) -> Layer 
     l
 }
 
+/// Pigment (B14): [`show`] for Focus Area's preview: `doc` (full size) shown as `recipe` names with `coverage`
+/// (nothing selected when `None`) as the selection.
+pub(crate) fn show_coverage(doc: &mut Document, active: Option<LayerId>, recipe: &MaskViewRecipe, coverage: Option<&Surface>) {
+    let canvas = Rect::new(0, 0, i32::try_from(doc.size.width).unwrap_or(i32::MAX), i32::try_from(doc.size.height).unwrap_or(i32::MAX));
+    show(doc, active, recipe, &Coverage::read(coverage, canvas));
+}
+
 /// Turn `doc` into the view `recipe` names of `coverage`.
 fn show(doc: &mut Document, active: Option<LayerId>, recipe: &MaskViewRecipe, coverage: &Coverage) {
     doc.selection = Some(coverage.surface(|v| v));
