@@ -470,6 +470,8 @@ pub(super) fn camera_raw_to(_: &str, p: &Value) -> Option<Descriptor> {
 /// edits (Quick Selection, Brush, Lasso…), which no descriptor holds.
 pub(super) fn has_refine_strokes(p: &Value) -> bool {
     p.get("refineStrokes").is_some_and(|v| !v.is_null() && v.as_array().is_none_or(|a| !a.is_empty())) || crate::select_mask_edits::has_edits(p)
+        // Pigment (review BR2): neither descriptor carries Refine Mode, so an Object Aware step would replay as Color Aware.
+        || p.get("refineMode").is_some_and(|m| m.as_str() != Some("color"))
 }
 
 /// Select and Mask to Photoshop. The descriptor has no field for the Refine Edge Brush or the

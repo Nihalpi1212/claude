@@ -574,7 +574,9 @@ pub fn shape_blocks(sh: &ShapeLayer, raw: &mut Vec<([u8; 4], Vec<u8>)>, w: u32, 
         Some(i) if parse_vstk(&raw[i].1, dpi).as_ref().is_some_and(same) => {}
         Some(i) => raw[i].1 = vstk_bytes(sh.stroke.as_ref(), sh.fill.is_some(), dpi),
         // "No fill" needs a vstk only when a fill block would otherwise paint.
-        None if sh.stroke.is_some() || (sh.fill.is_none() && has_fill_block(raw)) => {
+        // Pigment (review BR2): a pattern-filled shape carries one too, as Photoshop's shapes do, so it
+        // reopens as a shape and not as a pattern fill layer with a vector mask (`psd_import::soft_shape_fill`).
+        None if sh.stroke.is_some() || (sh.fill.is_none() && has_fill_block(raw)) || matches!(sh.fill, Some(Fill::Pattern { .. })) => {
             raw.push((*b"vstk", vstk_bytes(sh.stroke.as_ref(), sh.fill.is_some(), dpi)));
         }
         None => {}

@@ -183,3 +183,35 @@ fn smooth_flags_parse_regenerate_the_path_and_are_kept_by_other_edits() {
     assert_eq!(*s.active().unwrap().doc, *before);
     assert_eq!(steps(&s), n);
 }
+
+/// Review BR2: Paste Fill and Paste Complete Stroke onto a shape in another document bring the
+/// pattern into that document in the same step, so the pasted paint shows (and saves) there.
+#[test]
+fn pasting_a_pattern_paint_into_another_document_copies_the_pattern() {
+    let mut s = session(8);
+    let fill = json!({"pattern": {"name": "Bricks"}});
+    s.execute("shape.create", json!({"rect": [10, 10, 100, 70], "fill": fill.clone(), "stroke": {"width": 6, "color": fill}})).unwrap();
+    let bricks = s.active().unwrap().doc.patterns.first().cloned().expect("embedded");
+    s.execute("path.style.copyFill", json!({})).unwrap();
+    s.execute("path.style.copyStroke", json!({})).unwrap();
+    for (paste, label) in [("path.style.pasteFill", "Paste Fill"), ("path.style.pasteStroke", "Paste Complete Stroke")] {
+        s.execute("file.new", json!({"width": 120, "height": 90, "background": "white"})).unwrap();
+        let id = s.execute("shape.create", json!({"rect": [10, 10, 100, 70], "fill": "#00ff00", "stroke": {"width": 6, "color": "#0000ff"}})).unwrap()["layer"]
+            .as_u64()
+            .unwrap();
+        assert!(s.active().unwrap().doc.patterns.is_empty());
+        let n = steps(&s);
+        s.execute(paste, json!({})).unwrap_or_else(|e| panic!("{paste}: {e}"));
+        assert_eq!(steps(&s), n + 1, "{paste}: one step");
+        assert_eq!(s.active().unwrap().history.entries().last().map(ToString::to_string).as_deref(), Some(label));
+        assert!(s.active().unwrap().doc.patterns.iter().any(|p| p.id == bricks.id), "{paste}: the pattern came along");
+        let sh = shape(&s, id);
+        let cache = sh.cache.as_ref().unwrap();
+        // Inside the fill (Paste Fill) or on the stroke (Paste Complete Stroke): not the solid colour any more.
+        let (x, y) = if paste.ends_with("Fill") { (55, 40) } else { (10, 40) };
+        let px = cache.rgba(x, y);
+        assert!(px[3] > 0.5 && px != [0.0, 1.0, 0.0, 1.0] && px != [0.0, 0.0, 1.0, 1.0], "{paste}: the pattern shows: {px:?}");
+        s.undo();
+        assert!(s.active().unwrap().doc.patterns.is_empty(), "{paste}: undo takes the pattern away");
+    }
+}

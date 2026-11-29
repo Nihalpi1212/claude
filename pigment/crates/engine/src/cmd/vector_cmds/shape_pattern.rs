@@ -120,6 +120,26 @@ pub(super) fn resolve<'a>(s: &Session, cmd: &str, p: &'a Value) -> Result<(Cow<'
     Ok((Cow::Owned(out), pats))
 }
 
+/// The pattern a pasted paint `f` (Paste Fill, Paste Complete Stroke) needs in the active document, when it lacks
+/// it: the document's the paint was copied from, else the library's. Empty for a colour or a gradient, or a pattern
+/// found nowhere (it stays transparent, as before).
+pub(super) fn pasted(s: &Session, f: &photocraft_doc::Fill) -> Vec<Pattern> {
+    let photocraft_doc::Fill::Pattern { id, name, .. } = f else { return Vec::new() };
+    let find = |pats: &[Pattern]| photocraft_doc::pattern::find(pats, id, name).cloned();
+    if s.active().is_some_and(|st| find(&st.doc.patterns).is_some()) {
+        return Vec::new();
+    }
+    let key = if id.is_empty() { name.as_str() } else { id.as_str() };
+    let named = if id.is_empty() { json!({}) } else { json!({ "patternName": name }) };
+    s.documents()
+        .iter()
+        .find_map(|st| find(&st.doc.patterns))
+        .or_else(|| crate::pattern_cmds::resolve_or_named(s, key, &named).ok())
+        .filter(|p| p.paint_problem().is_none())
+        .into_iter()
+        .collect()
+}
+
 /// Copies `pats` into the document's patterns (each once, by id).
 pub(super) fn embed(doc: &mut photocraft_doc::Document, pats: &[Pattern]) {
     for pat in pats {
