@@ -18,7 +18,7 @@
 use craft::behavior::PointerButton;
 use craft::ui::canvas::ToolPointer;
 use craft::ui::choice::Segmented;
-use craft::ui::contract::{Bind, Entry, Show as _};
+use craft::ui::contract::{Bind, Entry, Props as _, Show as _, ShowContainer as _};
 use craft::ui::display::Divider;
 use craft::ui::form::Field;
 use craft::ui::pickers::Select;

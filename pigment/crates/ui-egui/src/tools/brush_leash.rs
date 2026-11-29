@@ -56,7 +56,9 @@ pub(crate) fn show(ui: &mut egui::Ui, app: &PhotocraftApp, rect: egui::Rect, bru
     let look = look(cursors.show_brush_leash, &cursors.brush_leash_color, ink);
     match look {
         Look::Hidden => {}
-        Look::Theme => StraightLinePreview::new(tl!("Smoothing"), brush_end, pointer_end).dot().show_at(ui, rect),
+        Look::Theme => {
+            StraightLinePreview::new(tl!("Smoothing"), brush_end, pointer_end).dot().show_at(ui, rect);
+        }
         Look::Own(color) => {
             let finite = [brush_end, pointer_end].iter().all(|p| p.x.is_finite() && p.y.is_finite());
             let Some(space) = canvas_space(&env.view()).filter(|_| finite) else { return };
