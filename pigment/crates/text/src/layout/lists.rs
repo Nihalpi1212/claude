@@ -10,7 +10,7 @@
 
 use parley::{LayoutContext, PositionedLayoutItem};
 use photocraft_doc::TextLayer;
-use photocraft_doc::text::{LIST_NUMBER_STYLES, ListKind, ParagraphStyle, TextDirection};
+use photocraft_doc::text::{LIST_NUMBER_STYLES, ListKind, ListStyle, ParagraphStyle, TextDirection};
 
 use super::shaping::{Para, running_starts};
 use super::style::{style_props, synthetic_bold};
@@ -86,7 +86,9 @@ fn list_number(paras: &[ParagraphStyle], i: usize) -> Option<u64> {
             first = l;
         }
     }
-    Some(u64::from(first.start) + count - 1)
+    // A file can hold any start (the commands keep it to 0..=9999): a huge one would make a
+    // Roman numeral of millions of letters.
+    Some(u64::from(first.start.min(ListStyle::MAX_START)) + count - 1)
 }
 
 /// The marker text of paragraph `i` of `paras`, or `None` when it is no list item. Bullets: the
@@ -270,6 +272,19 @@ mod tests {
         assert_eq!(markers(&[b("\u{2605}", 0), b("\u{2605}", 2)]), some(&["\u{2605}", "\u{2605}"]));
         // Empty, too long or a numbering style: the level's bullet.
         assert_eq!(markers(&[b("", 1), b("abc", 0), b("decimal", 2)]), some(&["\u{25E6}", "\u{2022}", "\u{25AA}"]));
+    }
+
+    /// Review BT: a start a file holds past the commands' 9999 (a hand-edited or damaged
+    /// document) numbers from 9999, not from billions (a Roman numeral of millions of letters).
+    #[test]
+    fn a_start_out_of_range_numbers_from_the_largest_start() {
+        let mut p = item(ListKind::Number, "upperRoman", 0);
+        if let Some(l) = p.list.as_mut() {
+            l.start = u32::MAX;
+        }
+        let m = marker_text(&[p.clone(), item(ListKind::Number, "upperRoman", 0)], 1).unwrap_or_default();
+        assert_eq!(m, format!("{}.", to_roman(10_000).to_uppercase()));
+        assert!(m.len() < 20, "{m}");
     }
 
     #[test]

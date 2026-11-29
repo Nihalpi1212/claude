@@ -250,3 +250,39 @@ fn the_dialog_commands_refuse_bad_or_missing_settings() {
     }
     assert_eq!(s.active().unwrap().history.past_len(), before);
 }
+
+/// Review BT: a list level a file holds past the commands' 0..=8 (a hand-edited or damaged
+/// document) made `type.list`'s indent overflow (`level + 1` on 255).
+#[test]
+fn type_list_on_a_level_out_of_range_does_not_overflow() {
+    let mut s = session();
+    let id = text_layer(&mut s, "One");
+    let doc = std::sync::Arc::make_mut(&mut s.active_mut().unwrap().doc);
+    let LayerContent::Text(t) = &mut doc.layer_mut(id).unwrap().content else { panic!("not text") };
+    for p in &mut t.paragraphs {
+        p.style.list = Some(ListStyle { level: u8::MAX, ..ListStyle::new(ListKind::Bullet) });
+        p.style.start_indent_pt = 0.0;
+    }
+    s.execute("type.list", json!({"layer": id.0, "type": "bullet"})).unwrap();
+    let p = &text(&s, id).paragraph_runs()[0].style;
+    assert!(p.start_indent_pt.is_finite() && p.start_indent_pt > 0.0, "{}", p.start_indent_pt);
+}
+
+/// Review BT: with the caret at the start of a paragraph (the Paragraph panel's target while
+/// typing), Bulleted List also made the paragraph before it a list item.
+#[test]
+fn type_list_at_a_caret_lists_only_the_caret_s_paragraph() {
+    let mut s = session();
+    let id = text_layer(&mut s, "One\nTwo\nThree");
+    s.execute("type.list", json!({"layer": id.0, "range": [4, 4], "type": "bullet"})).unwrap();
+    let styles = photocraft_io::type_xmp::paragraph_styles(text(&s, id));
+    let listed: Vec<bool> = styles.iter().map(|(_, p)| p.list.is_some()).collect();
+    assert_eq!(listed, [false, true, false]);
+    // A caret at the end of a paragraph (before its break) is in that paragraph; at the very end
+    // of the text, in the last one.
+    s.execute("type.list", json!({"layer": id.0, "range": [3, 3], "type": "number"})).unwrap();
+    s.execute("type.list", json!({"layer": id.0, "range": [13, 13], "type": "number"})).unwrap();
+    let styles = photocraft_io::type_xmp::paragraph_styles(text(&s, id));
+    let kinds: Vec<Option<ListKind>> = styles.iter().map(|(_, p)| p.list.as_ref().map(|l| l.kind)).collect();
+    assert_eq!(kinds, [Some(ListKind::Number), Some(ListKind::Bullet), Some(ListKind::Number)]);
+}

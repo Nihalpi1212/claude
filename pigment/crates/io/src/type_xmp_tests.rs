@@ -114,3 +114,31 @@ fn only_type_layers_get_the_extras_and_lists_warn() {
     assert!(t.system_layout);
     assert_eq!(paragraph_styles(t), paragraph_styles(&extras()));
 }
+
+/// Review BT: saving a PSD that was opened with type extras used to leave the old (emptied)
+/// description behind and add a new one, so the layer's packet grew on every save.
+#[test]
+fn saving_again_and_again_keeps_one_description() {
+    let v = write(&extras()).unwrap();
+    for start in [Some(OTHER), None] {
+        let mut packet = merge_into(start, Some(&v)).unwrap();
+        let mut sizes = Vec::new();
+        for _ in 0..4 {
+            packet = merge_into(Some(&packet), Some(&v)).unwrap();
+            sizes.push(packet.len());
+        }
+        assert!(sizes.windows(2).all(|w| w[0] == w[1]), "the packet grows: {sizes:?}\n{packet}");
+        assert_eq!(packet.matches(":Description").count(), if start.is_some() { 4 } else { 2 }, "{packet}");
+        assert_eq!(read(&packet), Some(v.clone()));
+        // Back to the defaults: our description goes with the property, the rest stays.
+        let cleared = merge_into(Some(&packet), None).unwrap();
+        assert!(!cleared.contains(NAMESPACE), "{cleared}");
+        assert_eq!(cleared.contains("<app:arc>120</app:arc>"), start.is_some());
+    }
+    // A description of someone else's that binds the namespace but holds other things stays.
+    let shared = format!(
+        r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pigment="{NAMESPACE}" xmlns:app="http://example.com/app/1.0/"><pigment:typeExtra>{{}}</pigment:typeExtra><app:arc>7</app:arc></rdf:Description></rdf:RDF></x:xmpmeta>"#
+    );
+    let kept = merge_into(Some(&shared), None).unwrap();
+    assert!(kept.contains("<app:arc>7</app:arc>") && kept.contains("rdf:Description rdf:about"), "{kept}");
+}

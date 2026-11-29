@@ -1396,7 +1396,7 @@ Tests: `crates/doc/src/text_pigment_tests.rs`, `crates/format/tests/it/type_sett
 
 | Upstream file | Hook |
 |---|---|
-| `crates/doc/src/text.rs` | `CharStyle.no_break`; `ParagraphStyle`'s five fields and their defaults; the new types after `ParagraphStyle`; `#[cfg(test)] mod pigment_tests;` |
+| `crates/doc/src/text.rs` | `CharStyle.no_break`; `ParagraphStyle`'s five fields and their defaults; the new types after `ParagraphStyle` (`ListStyle` reads through `ListStyleFile`, which brings a file's start and level into range: review BT); `#[cfg(test)] mod pigment_tests;` |
 | `crates/doc/src/lib.rs` | `TextLayer.fractional_widths`, `.system_layout` and their defaults |
 | `crates/format/src/manifest.rs` | `ContentM::Text`: `fractional_widths` (`default = "yes"`), `system_layout` |
 | `crates/format/src/convert.rs` | the two fields both ways |

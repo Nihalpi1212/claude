@@ -507,8 +507,12 @@ fn set_list(s: &mut Session, p: &Value) -> Result<Value> {
             runs.last().map_or(12.0, |r| r.style.size_pt)
         };
         let paras = photocraft_text::layout::split_paragraphs(&t.text);
+        let (len, trailing_break) = (t.text.len(), t.text.ends_with(['\r', '\n']));
         for para in paras {
-            let touches = (para.start < b && para.end > a) || (a == b && a >= para.start && a <= para.end);
+            // A caret is in the paragraph it starts, not also in the one before (whose range ends
+            // with its line break there), as `style_paragraphs` places it.
+            let caret_in = a >= para.start && (a < para.end || para.start == para.end || (para.end == len && !trailing_break));
+            let touches = (para.start < b && para.end > a) || (a == b && caret_in);
             if !touches {
                 continue;
             }
@@ -535,7 +539,7 @@ fn set_list(s: &mut Session, p: &Value) -> Result<Value> {
                         l.level = u8::try_from(n).unwrap_or(ListStyle::MAX_LEVEL);
                     }
                     if indent && st.start_indent_pt == 0.0 {
-                        st.start_indent_pt = (size * 1.5).round() * f32::from(l.level + 1);
+                        st.start_indent_pt = (size * 1.5).round() * f32::from(l.level.min(ListStyle::MAX_LEVEL) + 1);
                     }
                     st.list = Some(l);
                 }

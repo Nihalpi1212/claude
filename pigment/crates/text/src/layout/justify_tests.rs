@@ -443,3 +443,33 @@ fn a_justified_first_line_keeps_its_indent_and_ends_flush() {
         }
     }
 }
+
+/// Review BT: a document can hold any Justification and Hyphenation numbers (a hand-edited or
+/// damaged `.pigment`; the commands and the PSD reader keep them in range). Laying such text out
+/// must neither panic nor place anything at a non-finite position.
+#[test]
+fn settings_out_of_every_range_lay_out_finite() {
+    let mut e = TextEngine::new();
+    let huge = f32::MAX;
+    for (word, letter, glyph) in [
+        ([-huge, 0.0, huge], [-huge, 0.0, huge], [0.0, 100.0, huge]),
+        ([huge, huge, huge], [huge, -huge, huge], [huge, huge, huge]),
+        ([-huge, -huge, -huge], [-huge, -huge, -huge], [-huge, -huge, -huge]),
+        ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0]),
+    ] {
+        for align in [TextAlign::JustifyLeft, TextAlign::Left, TextAlign::JustifyAll] {
+            let mut ps = ParagraphStyle { align, hyphenate: true, hanging_punctuation: true, ..Default::default() };
+            ps.justification = Justification { word, letter, glyph, single_word: SingleWord::Center };
+            ps.hyphenation.zone_pt = -huge;
+            ps.hyphenation.words_longer_than = 0;
+            ps.hyphenation.after_first = 0;
+            ps.hyphenation.before_last = 0;
+            let t = boxed(LONG, 150.0, ps);
+            let l = e.layout(&t, 72.0);
+            assert!(!l.lines.is_empty());
+            assert!(l.glyphs.iter().all(|g| g.x.is_finite() && g.y.is_finite()), "{word:?} {letter:?} {glyph:?} {align:?}");
+            assert!(l.clusters.iter().all(|c| c.x.is_finite() && c.advance.is_finite()), "{word:?} {letter:?} {glyph:?} {align:?}");
+            assert!(l.faces.iter().all(|f| f.x_scale.is_finite() && f.x_scale > 0.0), "{word:?} {letter:?} {glyph:?} {align:?}");
+        }
+    }
+}

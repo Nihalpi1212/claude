@@ -8,9 +8,9 @@
 //! so parley's own justification never applies to them; ragged lines keep parley's alignment and
 //! move by what their Desired spacing and hanging marks change.
 
-use photocraft_doc::text::{ParagraphStyle, SingleWord, TextAlign};
+use photocraft_doc::text::{Justification, ParagraphStyle, SingleWord, TextAlign};
 
-use super::compose::hang_fraction;
+use super::compose::{fractions, hang_fraction};
 use super::lines::LineFrame;
 use super::shaping::Para;
 use super::{ClusterInfo, RunBrush, TextLayout};
@@ -58,9 +58,14 @@ pub(super) struct Spacing {
 
 impl Spacing {
     pub(super) fn of(ps: &ParagraphStyle) -> Self {
-        let pc = |v: [f32; 3]| v.map(|x| if x.is_finite() { f64::from(x) / 100.0 } else { 0.0 });
-        let j = &ps.justification;
-        Self { word: pc(j.word), letter: pc(j.letter), glyph: pc(j.glyph).map(|g| g.max(0.01)), single_word: j.single_word }
+        // In range and in order, as the breaker takes them (`compose::fractions`).
+        let (j, d) = (&ps.justification, Justification::default());
+        Self {
+            word: fractions(j.word, d.word, Justification::WORD),
+            letter: fractions(j.letter, d.letter, Justification::LETTER),
+            glyph: fractions(j.glyph, d.glyph, Justification::GLYPH),
+            single_word: j.single_word,
+        }
     }
 }
 
