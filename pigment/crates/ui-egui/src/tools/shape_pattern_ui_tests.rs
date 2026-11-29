@@ -160,3 +160,26 @@ fn the_editors_options_become_a_pattern_fill_and_back() {
     wild.pattern = "no such id".into();
     assert_eq!(choices.fill_of(&wild), None);
 }
+
+/// A tool-default pattern that is in neither the library nor the active document (one a PSD
+/// brought into another document, remembered across a restart) must not stop the Shape tools:
+/// the next shape takes the foreground and background colours instead (BR2-H4).
+#[test]
+fn a_tool_default_pattern_no_longer_available_falls_back_to_the_colours() {
+    let mut app = app();
+    let gone = Fill::Pattern { name: "From a PSD".into(), scale: 1.0, id: "br2-h4-gone".into(), angle: 0.0, link: true, phase: (0.0, 0.0) };
+    app.ui.tool_options.shape_fill = true;
+    app.ui.tool_options.shape_fill_gradient = Some(gone.clone());
+    app.ui.tool_options.shape_stroke_gradient = Some(gone);
+    app.ui.tool_options.stroke_width = 2.0;
+    let geometry = ShapeGeometry::Rect { rect: craft::behavior::kurbo::Rect::new(10.0, 10.0, 70.0, 50.0), radii: [0.0; 4] };
+    let r = crate::vector_ui::shapes::create_geometry(&mut app, &geometry, ShapeKind::Rectangle, None).expect("the shape is drawn");
+    let sh = shape(&app, r["layer"].as_u64().unwrap());
+    assert!(matches!(sh.fill, Some(Fill::Solid(_))), "the foreground colour: {:?}", sh.fill);
+    assert!(matches!(sh.stroke.map(|s| s.paint), Some(Fill::Solid(_))), "the background colour");
+    // A pattern that is available still reaches the shape.
+    let f = bricks(&app);
+    app.ui.tool_options.shape_fill_gradient = Some(f);
+    let r = crate::vector_ui::shapes::create_geometry(&mut app, &geometry, ShapeKind::Rectangle, None).unwrap();
+    assert!(matches!(shape(&app, r["layer"].as_u64().unwrap()).fill, Some(Fill::Pattern { .. })));
+}

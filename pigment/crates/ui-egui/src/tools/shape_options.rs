@@ -270,7 +270,9 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
             ShapeChange::FillOn(on) => {
                 app.ui.tool_options.shape_fill = *on;
                 let o = &app.ui.tool_options;
-                edit = Some(json!({"fill": if *on { o.shape_fill_gradient.as_ref().map_or_else(|| json!(fg), paint_param) } else { Value::Null }}));
+                edit = Some(
+                    json!({"fill": if *on { crate::shape_pattern_ui::usable_tool_paint(&app.session, o.shape_fill_gradient.as_ref()).map_or_else(|| json!(fg), paint_param) } else { Value::Null }}),
+                );
             }
             ShapeChange::StrokeWidth(w) => {
                 let w = *w as f32;
@@ -279,7 +281,8 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
                 if has_stroke || w > 0.0 {
                     let mut p = json!({"width": w});
                     if !has_stroke {
-                        p["color"] = app.ui.tool_options.shape_stroke_gradient.as_ref().map_or_else(|| json!(bg), paint_param);
+                        p["color"] = crate::shape_pattern_ui::usable_tool_paint(&app.session, app.ui.tool_options.shape_stroke_gradient.as_ref())
+                            .map_or_else(|| json!(bg), paint_param);
                     }
                     edit = Some(json!({"stroke": p}));
                 }
@@ -291,7 +294,8 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
                     p["width"] = json!(w);
                 }
                 if !has_stroke {
-                    p["color"] = app.ui.tool_options.shape_stroke_gradient.as_ref().map_or_else(|| json!(bg), paint_param);
+                    p["color"] = crate::shape_pattern_ui::usable_tool_paint(&app.session, app.ui.tool_options.shape_stroke_gradient.as_ref())
+                        .map_or_else(|| json!(bg), paint_param);
                 }
                 app.ui.tool_options.shape_stroke = options;
                 app.ui.tool_options.stroke_width = enabled_stroke_width(app.ui.tool_options.stroke_width);

@@ -64,18 +64,20 @@ pub(super) fn open_pen_stroke_param(app: &PhotocraftApp) -> Value {
 /// else the foreground / background colour.
 fn tool_paint(app: &PhotocraftApp, stroke: bool) -> photocraft_doc::Fill {
     let (gradient, color) = tool_paint_source(app, stroke);
-    gradient.clone().unwrap_or_else(|| solid_paint(color))
+    gradient.cloned().unwrap_or_else(|| solid_paint(color))
 }
 
 /// [`tool_paint`] as `shape.create` takes it.
 fn tool_paint_param(app: &PhotocraftApp, stroke: bool) -> Value {
     let (gradient, color) = tool_paint_source(app, stroke);
-    gradient.as_ref().map_or_else(|| json!(color), paint_param)
+    gradient.map_or_else(|| json!(color), paint_param)
 }
 
-fn tool_paint_source(app: &PhotocraftApp, stroke: bool) -> (&Option<photocraft_doc::Fill>, [f32; 4]) {
+fn tool_paint_source(app: &PhotocraftApp, stroke: bool) -> (Option<&photocraft_doc::Fill>, [f32; 4]) {
     let o = &app.ui.tool_options;
-    if stroke { (&o.shape_stroke_gradient, app.session.tools.background) } else { (&o.shape_fill_gradient, app.session.tools.foreground) }
+    let (paint, color) = if stroke { (&o.shape_stroke_gradient, app.session.tools.background) } else { (&o.shape_fill_gradient, app.session.tools.foreground) };
+    // Pigment: a tool-default pattern no longer available gives way to the colour (BR2-H4).
+    (crate::shape_pattern_ui::usable_tool_paint(&app.session, paint.as_ref()), color)
 }
 
 /// A Line-tool drag snapped as Photoshop's Align Edges (on by default) does: the ends on whole
