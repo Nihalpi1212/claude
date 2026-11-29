@@ -98,6 +98,8 @@ pub mod wideangle;
 
 pub use artistic::{GALLERY_CATEGORIES, GalleryEffect, GalleryFilter, GalleryParam, GalleryParamKind};
 pub use distort::MAX_WAVE_GENERATORS;
+// Pigment: Blur Gallery effects (PORTS-B B10)
+pub use gallery::effects::{Bokeh, GalleryEffects, GalleryFx, GalleryNoise, MAX_FLASHES, NoiseKind, Strobe};
 pub use image::{Edge, Image};
 pub use params_ext::*;
 
@@ -543,6 +545,8 @@ pub enum FilterParams {
     PathBlur {
         paths: Vec<BlurPath>,
     },
+    /// Pigment: a Blur Gallery blur with its Effects, Motion Effects and Noise (`gallery::effects`).
+    GalleryFx(Box<GalleryFx>),
 
     // ---- Other ----
     /// 5×5 kernel (row-major, centre = index 12), divided by `scale`, plus `offset` levels.
@@ -783,6 +787,7 @@ impl FilterParams {
             FilterParams::FieldBlur { .. } => "Field Blur",
             FilterParams::SpinBlur { .. } => "Spin Blur",
             FilterParams::PathBlur { .. } => "Path Blur",
+            FilterParams::GalleryFx(fx) => fx.blur.label(), // Pigment: Blur Gallery effects
             FilterParams::Custom { .. } => "Custom",
             FilterParams::HsbHsl { .. } => "HSB/HSL",
             FilterParams::ColorToAlpha { .. } => "Color to Alpha",
@@ -837,6 +842,7 @@ fn halo_ext(p: &FilterParams) -> Halo {
         FilterParams::IrisBlur { pins } => r(gallery::reach(pins.iter().map(|p| p.blur).fold(0.0, f32::max))),
         FilterParams::FieldBlur { pins } => r(gallery::reach(pins.iter().map(|p| p.blur).fold(0.0, f32::max))),
         FilterParams::PathBlur { paths } => r(paths.iter().map(|p| p.speed.abs()).fold(0.0, f32::max) / 2.0 + 1.0),
+        FilterParams::GalleryFx(fx) => fx.blur.halo(), // Pigment: the effects read no farther than the blur
         FilterParams::Custom { .. } => r(2.0),
         FilterParams::DeInterlace { .. } => r(1.0),
         FilterParams::FilterGallery { effects } if artistic_fx::is_global(effects) => Halo::Bounds,
@@ -1044,6 +1050,7 @@ pub fn kernel(params: &FilterParams, src: &Image, out: Rect, ctx: &Ctx) -> Vec<f
         FilterParams::FieldBlur { pins } => gallery::field(src, out, ctx, pins),
         FilterParams::SpinBlur { pins } => gallery::spin(src, out, ctx, pins),
         FilterParams::PathBlur { paths } => gallery::path(src, out, ctx, paths),
+        FilterParams::GalleryFx(fx) => gallery::effects::run(src, out, ctx, fx), // Pigment: Blur Gallery effects
         FilterParams::Custom { kernel, scale, offset } => other2::custom(src, out, ctx, kernel, *scale, *offset),
         FilterParams::HsbHsl { input, output } => other2::hsb_hsl(src, out, ctx, *input, *output),
         FilterParams::HdrToning(options) => tone::checked_hdr::run_image(src, out, ctx, options),
