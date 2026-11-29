@@ -8,6 +8,9 @@ use crate::image::Image;
 
 pub(crate) mod exact;
 
+/// Pigment: Shake Reduction.
+pub mod shake;
+
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod fft;
 

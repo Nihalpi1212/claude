@@ -100,6 +100,7 @@ pub use artistic::{GALLERY_CATEGORIES, GalleryEffect, GalleryFilter, GalleryPara
 pub use distort::MAX_WAVE_GENERATORS;
 // Pigment: Blur Gallery effects (PORTS-B B10)
 pub use gallery::effects::{Bokeh, GalleryEffects, GalleryFx, GalleryNoise, MAX_FLASHES, NoiseKind, Strobe};
+pub use sharpen::shake; // Pigment: Shake Reduction
 // Pigment: Path Blur's on-image extras (PORTS-B B11)
 pub use gallery::effects::path_fx::{Knot, MAX_EXTRA_PATHS, MAX_KNOTS, PathExtras, PathMode, PathShape, REAR_FLASH};
 pub use image::{Edge, Image};
@@ -577,6 +578,8 @@ pub enum FilterParams {
     /// Native channel-wise additive or signal-relative deterministic noise.
     ChannelNoise(channel_noise::Params),
     Convolution(convolution::Params),
+    /// Pigment: Filter › Sharpen › Shake Reduction (`sharpen::shake`).
+    ShakeReduction(shake::ShakeOptions),
     /// Coverage onto model-native neutral axes, producing opaque native pixels.
     AlphaToColor,
     /// Bounded native256-sample alpha transfer, piecewise-linear between samples.
@@ -656,6 +659,7 @@ impl FilterParams {
             | FilterParams::Percentile(_) => Halo::Bounds,
             FilterParams::ChannelNoise(_) => Halo::Bounds,
             FilterParams::Convolution(_) => Halo::Bounds,
+            FilterParams::ShakeReduction(_) => Halo::Bounds, // Pigment: Shake Reduction
             other => halo_ext(other),
         }
     }
@@ -796,6 +800,7 @@ impl FilterParams {
             FilterParams::HdrToning(_) => "HDR Toning",
             FilterParams::Percentile(_) => "Percentile",
             FilterParams::ChannelNoise(_) => "Channel Noise",
+            FilterParams::ShakeReduction(_) => "Shake Reduction", // Pigment
             FilterParams::Convolution(_) => "Convolution",
             FilterParams::AlphaToColor => "Alpha to Color",
             FilterParams::AlphaCurve { .. } => "Alpha Curve",
@@ -1058,6 +1063,7 @@ pub fn kernel(params: &FilterParams, src: &Image, out: Rect, ctx: &Ctx) -> Vec<f
         FilterParams::HdrToning(options) => tone::checked_hdr::run_image(src, out, ctx, options),
         FilterParams::Percentile(options) => rank::run_image(src, out, ctx, options),
         FilterParams::ChannelNoise(options) => channel_noise::run_image(src, out, ctx, options),
+        FilterParams::ShakeReduction(_) => src.crop(out), // Pigment: checked native filter, not tiled
         FilterParams::Convolution(options) => convolution::run_image(src, out, ctx, options),
         FilterParams::AlphaToColor => coverage::run_image(src, out, ctx, coverage::Operation::AlphaToColor),
         FilterParams::AlphaCurve { values } => coverage::run_image(src, out, ctx, coverage::Operation::AlphaCurve(values)),
@@ -1212,6 +1218,7 @@ fn checked_native_filter(
         FilterParams::Percentile(options) => rank::apply_with(surface, options, area, domain, selection, ctl).map_err(ApplyError::Native),
         FilterParams::ChannelNoise(options) => channel_noise::apply_with(surface, options, area, domain, selection, ctl).map_err(ApplyError::Native),
         FilterParams::Convolution(options) => convolution::apply_with(surface, options, area, domain, selection, ctl).map_err(ApplyError::Native),
+        FilterParams::ShakeReduction(options) => shake::apply_with(surface, options, area, domain, selection, ctl).map_err(ApplyError::Native), // Pigment
         FilterParams::Average => {
             // Without an owner extent, Average's whole-operation domain is the requested area.
             average::apply_preserving_alpha_with(surface, area, extent.unwrap_or(area), selection, ctl).map_err(ApplyError::Native)
@@ -1264,7 +1271,8 @@ pub fn working_bytes(params: &FilterParams, area: Rect, bounds: Rect, channels: 
             )
         }
     };
-    windows.saturating_add(shape_blur_bytes(params, bounds, tile, channels as u64, threads))
+    let shake = if let FilterParams::ShakeReduction(o) = params { shake::extra_bytes(o, bounds.union(&area), threads) } else { 0 }; // Pigment
+    windows.saturating_add(shape_blur_bytes(params, bounds, tile, channels as u64, threads)).saturating_add(shake)
 }
 
 /// What Shape Blur holds beyond the float windows: each worker's f64 prefix sums over its
