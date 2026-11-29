@@ -71,4 +71,4 @@ All three are pushed. CI on a418c297 was still running when I started. The newes
 - `cargo fmt --all -- --check`: ok.
 - `cargo clippy -p photocraft-doc -p photocraft-text -p photocraft-io -p photocraft-engine -p photocraft-ui-egui --all-targets -- -D warnings`: ok.
 - `python3 pigment/scripts/pigment-rebrand.py --check`: exit 0.
-- ui-egui type-tool, paragraph, missing-fonts and paragraph-size tests: see the run result below.
+- `cargo nextest -p photocraft-ui-egui --lib -E 'test(/pigment_|type_paragraph|paragraph_size|missing_fonts|type_tool/)'`: 187 passed. I did not run the whole ui-egui suite; CI runs it.
