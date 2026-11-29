@@ -37,8 +37,8 @@ pub(crate) fn rgba(c: Srgba) -> [f32; 4] {
 
 /// A solid or gradient paint exactly as `shape.create` / `shape.edit` take it: float RGBA, the
 /// gradient's stops as stored colours (a CMYK or Lab stop keeps its model) and every gradient
-/// field, so a swatch edit (angle, style…) keeps the rest of the gradient. The swatches never
-/// hand it a pattern (they don't offer one).
+/// field, so a swatch edit (angle, style…) keeps the rest of the gradient. Pigment: a pattern is
+/// the pattern object form (B15).
 pub(crate) fn paint_param(f: &photocraft_doc::Fill) -> Value {
     match f {
         photocraft_doc::Fill::Gradient { stops, angle, scale, style, reverse, opacity_stops, midpoints, offset, dither, align, noise: _ } => {
@@ -48,6 +48,7 @@ pub(crate) fn paint_param(f: &photocraft_doc::Fill) -> Value {
                 "opacityStops": opacity_stops, "midpoints": midpoints, "offset": [offset.0, offset.1], "dither": dither, "align": align,
             }})
         }
+        p @ photocraft_doc::Fill::Pattern { .. } => crate::shape_pattern_ui::pattern_param(p),
         other => json!(color_of(other)),
     }
 }
@@ -57,6 +58,8 @@ pub(crate) enum PaintChange {
     Color([f32; 4]),
     /// A `Fill::Gradient` (the chip's Gradient tab).
     Gradient(photocraft_doc::Fill),
+    /// Pigment: a `Fill::Pattern` (the chip's Pattern tab, B15).
+    Pattern(photocraft_doc::Fill),
     None,
 }
 
@@ -68,13 +71,14 @@ pub(crate) fn gradient_preview(fill: &photocraft_doc::Fill) -> GradientPreview {
     GradientPreview::new(ramp).reversed(*reverse)
 }
 
-/// The paint a chip shows for `fill` (`None` is No Color). A pattern shows as No Color: shapes
-/// do not offer one.
+/// The paint a chip shows for `fill` (`None` is No Color). Pigment: a pattern is named, without its tile, which
+/// [`ChipLibrary::decorate`] adds (B15).
 pub(crate) fn paint_of(fill: Option<&photocraft_doc::Fill>) -> Paint {
     match fill {
         Some(photocraft_doc::Fill::Solid(c)) => Paint::Solid(srgba(rgba_of(c))),
         Some(f @ photocraft_doc::Fill::Gradient { .. }) => Paint::Gradient(gradient_preview(f)),
-        _ => Paint::None,
+        Some(photocraft_doc::Fill::Pattern { name, .. }) => Paint::Pattern(craft::color_ui::ui::ImagePreview::new(name.clone(), None)),
+        None => Paint::None,
     }
 }
 
@@ -100,11 +104,13 @@ pub(crate) fn gradient_fill(preview: &GradientPreview, base: &photocraft_doc::Fi
 }
 
 /// The `shape.edit` parameter of a chip's `paint`: a colour as float RGBA, a gradient as [`gradient_fill`] over
-/// `base` gives it, `null` for No Color or a paint the shape tools do not offer (a pattern or picture).
+/// `base` gives it, `null` for No Color or a paint the shape tools do not offer (a picture). Pigment: a pattern is
+/// `base` when it is a pattern (the chip's [`ChipLibrary::pattern`], B15).
 pub(crate) fn fill_param(paint: &Paint, base: &photocraft_doc::Fill) -> Value {
     match paint {
         Paint::Solid(c) => json!(rgba(*c)),
         Paint::Gradient(preview) => paint_param(&gradient_fill(preview, base)),
+        Paint::Pattern(_) => crate::shape_pattern_ui::pattern_param(base),
         _ => Value::Null,
     }
 }
@@ -138,6 +144,8 @@ pub(crate) struct ChipLibrary<'a> {
     default_gradient: photocraft_doc::Fill,
     /// The gradients the chips' editors produced this pass, fill then stroke.
     edited: [Option<photocraft_doc::Fill>; 2],
+    /// Pigment: the patterns the Pattern tab offers (B15); without them there is no tab.
+    patterns: Option<crate::shape_pattern_ui::PatternChoices>,
 }
 
 impl<'a> ChipLibrary<'a> {
@@ -152,7 +160,27 @@ impl<'a> ChipLibrary<'a> {
         current: [Option<photocraft_doc::Fill>; 2],
     ) -> Self {
         let default_gradient = gradients.default_fill();
-        ChipLibrary { recent, swatches, folders, gradients, gradient_state, current, default_gradient, edited: [None, None] }
+        ChipLibrary { recent, swatches, folders, gradients, gradient_state, current, default_gradient, edited: [None, None], patterns: None }
+    }
+
+    /// Pigment: the library with the Pattern tab over `patterns` (B15).
+    pub(crate) fn with_patterns(mut self, patterns: crate::shape_pattern_ui::PatternChoices) -> Self {
+        self.patterns = Some(patterns);
+        self
+    }
+
+    /// Pigment: the pattern chip `which` stands for (B15): the one its editor produced this pass, else its own, else
+    /// the default; `None` without patterns.
+    pub(crate) fn pattern(&self, which: ShapePaint) -> Option<photocraft_doc::Fill> {
+        let slot = slot(which);
+        self.patterns.as_ref()?.pattern(slot, self.current[slot].as_ref())
+    }
+
+    /// Pigment: `appearance` with its patterns' tiles (B15).
+    pub(crate) fn decorate(&self, appearance: &mut ShapeAppearance) {
+        if let Some(p) = &self.patterns {
+            p.decorate(appearance, self.current[0].as_ref(), self.current[1].as_ref());
+        }
     }
 
     /// The gradient chip `which` stands for: the one its editor produced this pass, else its own gradient, else the
@@ -178,10 +206,16 @@ fn slot(which: ShapePaint) -> usize {
 /// library for [`ChipLibrary::gradient`].
 pub(crate) fn decorate_chip<'c>(chip: PaintChip<'c>, which: ShapePaint, library: &'c mut ChipLibrary<'_>, ui: &mut egui::Ui) -> PaintChipOutput {
     let from = library.gradient(which);
+    let pattern_from = library.pattern(which);
     let default_preview = gradient_preview(&library.default_gradient);
-    let ChipLibrary { recent, swatches, folders, gradients, gradient_state, edited, .. } = library;
+    let ChipLibrary { recent, swatches, folders, gradients, gradient_state, edited, patterns, .. } = library;
     let edited = &mut edited[slot(which)];
     let folders: &mut PresetState<SwatchKey> = folders;
+    // Pigment: the Pattern tab (B15).
+    let chip = match patterns.as_mut() {
+        Some(p) => crate::shape_pattern_ui::pattern_tab(chip, slot(which), p, pattern_from),
+        None => chip,
+    };
     chip.recent(recent)
         .swatches(swatches, Bind::bound(folders))
         .full_picker(true)
