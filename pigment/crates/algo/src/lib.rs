@@ -76,6 +76,7 @@ pub mod render2;
 pub mod resample;
 pub mod retouch;
 pub mod scancrop;
+pub mod scripted_patterns; // Pigment: Edit › Fill › Pattern › Script (B18)
 pub mod seam;
 pub mod segment;
 pub mod selection;

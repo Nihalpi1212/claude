@@ -1782,6 +1782,7 @@ impl Session {
         }
         crate::param_check::check(spec, &params)?;
         crate::filters::validate_params(id, &params)?;
+        let params = crate::fill_cmds::script::with_seed(id, params); // Pigment: a scripted Fill journals the seed it ran with (B18)
         // A floating selection drops before any other command (Undo puts it back instead).
         if let Some(v) = crate::float_cmds::before_command(self, id)? {
             return Ok(Started::Done(v));
