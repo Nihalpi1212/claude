@@ -79,7 +79,7 @@ pub(crate) fn tool<'a>(scope: &'a ToolScope<'a>, state: &'a mut RetouchTools, _h
         (tool, PcSelection::of(app), bar, app.ui.tool_options.object_finder && !refused)
     });
     state.drag.operation(bar);
-    let lasso_probe = scope.with_app(retouch_ui::object_lasso::LassoProbe::of); // Pigment: Lasso mode (B16)
+    let lasso_probe = scope.with_app(|app| retouch_ui::object_lasso::LassoProbe::of(app)); // Pigment: Lasso mode (B16)
     state.lasso.operation(if lasso_probe.object() { bar } else { SelectionOperation::New }); // Pigment (B16)
     Box::new(RetouchTool { scope, state: RefCell::new(state), tool, probe, bar, finder, lasso_probe })
 }
