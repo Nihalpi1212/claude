@@ -201,3 +201,30 @@ fn script_params_map_each_scripts_rows() {
         }
     }
 }
+
+/// Review BR2: a remembered Place Along Path in a document without a path is not offered: the
+/// framework drops a remembered choice its row greys, so the dialog shows None and OK fills the
+/// plain pattern, with no engine error (B18 had recorded this as an open error case).
+#[test]
+fn a_remembered_place_along_path_without_a_path_falls_back_to_none() {
+    let mut app = app();
+    app.run("path.set", json!({"path": {"subpaths": [{"knots": [[2, 18], [46, 18]]}]}})).unwrap();
+    let id = fill_ui::open(&mut app);
+    set(&mut app, id, "contents", json!("pattern")).unwrap();
+    set(&mut app, id, SCRIPT, json!("placeAlongPath")).unwrap();
+    confirm(&mut app, id);
+    assert_eq!(open_count(&app), 0, "with a path OK fills");
+    // A new document without a path.
+    app.run("file.new", json!({"width": 48, "height": 36, "background": "transparent"})).unwrap();
+    let steps = history(&app).len();
+    let id = fill_ui::open(&mut app);
+    crate::dialogs::testing::show(&mut app);
+    let f = fields(&app, id);
+    assert_eq!(f.text("contents"), Some("pattern"), "Contents is remembered");
+    assert_eq!(f.text(SCRIPT).unwrap_or(NONE), NONE, "the greyed Place Along Path is not restored");
+    confirm(&mut app, id);
+    assert_eq!(open_count(&app), 0);
+    assert_eq!(history(&app).len(), steps + 1, "OK fills");
+    let (_, p) = app.session.journal.last().cloned().unwrap();
+    assert_eq!((p["contents"].as_str(), p.get("script")), (Some("pattern"), None), "{p}");
+}

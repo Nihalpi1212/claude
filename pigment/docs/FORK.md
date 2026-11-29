@@ -1945,6 +1945,7 @@ in the generic form, and Select and Mask with Color Aware only (#2788).
 | `crates/ui-egui/src/canvas/display.rs` | the `focus_area_ui::display_doc` line in `display_doc_live` |
 | `crates/ui-egui/src/canvas/document_display.rs` | `selection_controls`: `focus_area_ui::selection_overlay` first |
 | `crates/ui-egui/src/canvas/select_mask_view.rs` | `show_coverage`, a wrapper of the private `show` |
+| `crates/engine/src/cmd/atn_cmds/steps_image.rs` | review BR2: `has_refine_strokes` is also true for a Refine Mode other than Color Aware, so an Object Aware step is left out of `.atn` export (neither `refineSelectionEdge` nor `smartBrushWorkspace` carries the mode); test in `atn_cmds/tests.rs` |
 
 ### Object Selection › Mode (Rectangle or Lasso) and Object Subtract
 
@@ -2011,7 +2012,8 @@ copying a library pattern into the document. Its polygon rounds only the outer p
   Smooth Corners there is no corner-radius widget on the canvas (`shape_controls.rs`).
 - **PSD**: polygons still export as paths (upstream maps no live polygon), so a smoothed star reopens from PSD as its
   outline; `.pigment` keeps it live. Pattern fills and strokes round-trip through both with scale, angle, link and
-  phase (`crates/io/tests/it/shape_pattern_polygon.rs`).
+  phase (`crates/io/tests/it/shape_pattern_polygon.rs`); a pattern-filled shape without a stroke reopens from PSD as
+  a shape, and one without stored pixels (32-bit) is drawn from the document's patterns on open (review BR2).
 - **Pigment 0.4 documents** (`crates/io/src/legacy_pigment/paint.rs`): a smoothed JavaScript polygon opens live with
   its flags (it opened as a path with a note before); the regenerated outline matches the stored one.
 
@@ -2028,6 +2030,9 @@ copying a library pattern into the document. Its polygon rounds only the outer p
 | `crates/io/src/legacy_pigment/paint.rs`, `layer_kinds_tests.rs` (Pigment's) | the smooth flags mapped; the "smoothed" note and its test case gone |
 | `crates/io/src/vector_map.rs`, `crates/format/tests/it/triangle_live.rs`, `crates/vector/src/{star_outer_corner_radius,triangle_box_geometry}_tests.rs`, `crates/ui-egui/src/dialogs/shape_dialog/tests.rs` | test literals list the new fields |
 | `crates/io/tests/it/main.rs` | the `shape_pattern_polygon` module |
+| `crates/io/src/vector_map.rs` (`shape_blocks`) | review BR2: a pattern-filled shape always gets a `vstk` (stroke off), as Photoshop's shapes have, so it reopens from PSD as a shape and not as a pattern fill layer with a vector mask (`psd_import::soft_shape_fill`) |
+| `crates/io/src/psd_import.rs` | review BR2: a shape with no stored pixels and a pattern paint is left unrendered in the layer pass and drawn by `render_pattern_shapes` in `finish_import`, once the document's patterns are read |
+| `crates/engine/src/cmd/vector_cmds/shape.rs` (`paste_shape_fill`, `paste_shape_stroke`) | review BR2: Paste Fill and Paste Complete Stroke copy the pasted pattern into the document (`shape_pattern::pasted`: the document it came from, else the library) in the same step |
 
 The interface (`crates/ui-egui/src/tools/shape_pattern_ui.rs`, new; tests in `shape_pattern_ui_tests.rs` and
 `tools/vector_ui/pattern_paint_tests.rs`):
@@ -2158,6 +2163,7 @@ procedural patterns, not scripts.
 | `crates/engine/src/cmd/vector_cmds.rs`, `vector_cmds/paths.rs` | `resolve_path` crate-visible (re-exported with `is_work` and `path_mut`) |
 | `crates/engine/src/cmd/atn_cmds/steps_layer.rs` | `fill_to` returns `None` for a scripted Fill |
 | `crates/engine/tests/panic_hunt.rs` | five scripted-pattern rows |
+| `crates/automation/src/workspace/tests.rs` | review BR2: `edit.fill` in `documents_filesystem_path_params`' document-path list (`script.path` names a document path, not a host file; CI's `registry_filesystem_path_params_are_classified` failed on 5fa3c09a without it) |
 | `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod fill_script_rows;` |
 | `crates/ui-egui/src/dialogs/fill_ui.rs` | `rows` takes `has_path` and appends the script rows; the Contents row `.resets(["script"])`; `defaults` sets Script None; `open` holds the Paths panel's path (`scriptPath`); `params` adds `script` under Pattern |
 
