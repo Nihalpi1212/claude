@@ -620,7 +620,7 @@ pub fn finish_object_selection(app: &mut PhotocraftApp, start: [f64; 2], end: [f
     }
     let r = app.run(
         "select.object",
-        json!({"rect": [x.round(), y.round(), w.round(), h.round()], "mode": mode, "sampleAllLayers": sample_all, "hardEdge": hard_edge}),
+        json!({"rect": [x.round(), y.round(), w.round(), h.round()], "mode": mode, "sampleAllLayers": sample_all, "hardEdge": hard_edge, "objectSubtract": app.ui.tool_options.object_subtract}), // Pigment: objectSubtract (B16)
     );
     report_smart_result(app, r, tl!("Object Selection found nothing there — try a tighter rectangle"));
 }
@@ -682,6 +682,7 @@ pub fn source_marker_point(app: &PhotocraftApp, at: Option<[f64; 2]>) -> Option<
 }
 
 pub(crate) mod bar;
+pub(crate) mod object_lasso; // Pigment: Object Selection's Lasso mode (B16)
 
 #[cfg(test)]
 mod tests;

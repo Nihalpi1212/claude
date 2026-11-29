@@ -197,7 +197,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Polygon tool: Smooth Corners, Smooth Star Indents | Done | Partial | B15 |
 | Preset management † | Done | Partial | P1a |
 | Tool Presets: `.tpl` files † | Done | Partial: no `.tpl` | P2 |
-| Object Selection: Lasso mode, Object Subtract, Hard Edge | Approximate | Approximate: rectangle only | B16 |
+| Object Selection: Lasso mode, Object Subtract, Hard Edge | Approximate | Done in 0.6: Mode (Rectangle or Lasso) and Object Subtract in the options bar; Hard Edge is upstream's, measured against Photoshop | B16 |
 | Smart guides and measurement labels | Done | Done in 0.6: distances to the nearest layer (or the canvas) during a Move drag, labelled equal gaps, ⌘-hover distances | B9 |
 | Noise gradients | Done | Missing | P3 |
 | Adjustment Brush tool | Done | Missing | B17 |

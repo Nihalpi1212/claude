@@ -11,6 +11,7 @@ use crate::tools::option_cells::range_alert;
 
 mod heal;
 pub(crate) mod history;
+mod object_mode; // Pigment: Object Selection's Mode (B16)
 mod select;
 mod tone;
 

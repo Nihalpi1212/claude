@@ -287,6 +287,21 @@ pub struct ToolOptions {
     pub art_history_area: f32,
     #[serde(default)]
     pub art_history_tolerance: f32,
+    /// Pigment (B16): Object Selection › Mode, a rectangle or a lasso drawn around the object.
+    pub object_mode: ObjectMode,
+    /// Pigment (B16): Object Selection › Object Subtract. On, subtracting removes the object found in the drawn
+    /// region; off, it removes the region as drawn.
+    #[serde(default = "yes")]
+    pub object_subtract: bool,
+}
+
+/// Pigment (B16): how Object Selection's drag outlines the object.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ObjectMode {
+    #[default]
+    Rectangle,
+    Lasso,
 }
 
 fn default_art_history_style() -> String {
@@ -529,6 +544,8 @@ impl Default for ToolOptions {
             art_history_style: default_art_history_style(),
             art_history_area: 50.0,
             art_history_tolerance: 0.0,
+            object_mode: ObjectMode::Rectangle, // Pigment (B16)
+            object_subtract: true,              // Pigment (B16)
         }
     }
 }
