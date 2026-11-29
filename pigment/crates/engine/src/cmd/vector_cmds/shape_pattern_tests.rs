@@ -215,3 +215,63 @@ fn pasting_a_pattern_paint_into_another_document_copies_the_pattern() {
         assert!(s.active().unwrap().doc.patterns.is_empty(), "{paste}: undo takes the pattern away");
     }
 }
+
+/// The active document's layer `id` is a shape whose cache is its render from the document's
+/// patterns, and the pattern shows in it (BR2-H2: a copy landing in a document that lacked the
+/// pattern was re-rendered before the pattern arrived, so it stayed transparent).
+fn assert_pattern_shape_drawn(s: &Session, id: LayerId, what: &str) {
+    let doc = &s.active().unwrap().doc;
+    let LayerContent::Shape(sh) = &doc.layer(id).unwrap().content else { panic!("{what}: a shape") };
+    let cache = sh.cache.as_ref().expect("a cache");
+    assert!(!cache.content_bounds().is_empty(), "{what}: the copy is drawn");
+    assert_eq!(cache, &photocraft_compose::shape_pattern::render_shape(doc, sh), "{what}: drawn from the document's patterns");
+}
+
+#[test]
+fn a_pattern_shape_copied_or_pasted_into_a_document_without_its_pattern_is_drawn() {
+    for (case, size, rect, how) in [
+        ("another size", [200, 150], [10, 10, 60, 40], json!({"source": 0, "document": 1})),
+        ("the same size, centred, at the edge", [120, 90], [0, 0, 60, 40], json!({"source": 0, "document": 1, "center": true})),
+        ("paste into another size", [200, 150], [10, 10, 60, 40], Value::Null),
+    ] {
+        let mut s = session(8);
+        let fill = json!({"pattern": {"name": "Bricks"}});
+        let r = s.execute("shape.create", json!({"kind": "rect", "rect": rect, "fill": fill, "stroke": {"width": 2, "color": "#000000"}})).unwrap();
+        let id = LayerId(r["layer"].as_u64().unwrap());
+        if how.is_null() {
+            s.active_mut().unwrap().selected_layers = vec![id];
+            s.execute("edit.copy", json!({})).unwrap();
+        }
+        s.execute("file.new", json!({"width": size[0], "height": size[1], "background": "white"})).unwrap();
+        assert!(s.active().unwrap().doc.patterns.is_empty(), "{case}: the destination lacks the pattern");
+        if how.is_null() {
+            s.execute("edit.paste", json!({})).unwrap();
+        } else {
+            s.execute("layer.copyToDocument", how).unwrap();
+        }
+        let landed = s.active().unwrap().active_layer.unwrap();
+        assert_eq!(s.active().unwrap().doc.patterns.len(), 1, "{case}: the pattern came along");
+        assert_pattern_shape_drawn(&s, landed, case);
+    }
+}
+
+/// An unlinked pattern stays put in the document as its shape moves (Photoshop's Link with Layer
+/// off, and what `refresh_shape` draws): a whole-pixel move must not translate the cached pattern
+/// with the shape, or the next unrelated edit makes it jump back (BR2-H3).
+#[test]
+fn moving_a_shape_with_an_unlinked_pattern_leaves_the_pattern_in_place() {
+    for link in [false, true] {
+        let mut s = session(8);
+        let fill = json!({"pattern": {"name": "Bricks", "link": link}});
+        let id = s.execute("shape.create", json!({"kind": "rect", "rect": [20, 20, 50, 40], "fill": fill})).unwrap()["layer"].as_u64().unwrap();
+        s.execute("layer.translate", json!({"dx": 7, "dy": 3})).unwrap();
+        let doc = &s.active().unwrap().doc;
+        let sh = shape(&s, id);
+        let fresh = photocraft_compose::shape_pattern::render_shape(doc, &sh);
+        assert_eq!(sh.cache.as_ref(), Some(&fresh), "link {link}: the moved cache is the shape's render");
+        // A no-op edit leaves the pixels as they were.
+        let before = sh.cache.clone();
+        s.execute("shape.edit", json!({"layer": id, "stroke": {"width": 0}})).unwrap();
+        assert_eq!(shape(&s, id).cache, before, "link {link}: nothing jumps on the next edit");
+    }
+}

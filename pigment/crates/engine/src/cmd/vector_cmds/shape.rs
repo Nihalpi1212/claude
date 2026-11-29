@@ -164,8 +164,11 @@ pub(crate) fn shift_shape(doc: &Document, sh: &mut ShapeLayer, dx: f64, dy: f64)
             && (x1 + stroke_pad) < canvas.x1 as f64
             && (y1 + stroke_pad) < canvas.y1 as f64
     });
+    // Pigment (BR2-H3): an unlinked pattern stays put in the document, so the shape renders again.
+    let anchored = |f: &Fill| matches!(f, Fill::Pattern { link: false, .. });
+    let anchored = sh.fill.as_ref().is_some_and(anchored) || sh.stroke.as_ref().is_some_and(|s| anchored(&s.paint));
     match (&mut sh.cache, whole(dx), whole(dy)) {
-        (Some(c), Some(dx), Some(dy)) if inside && stays_inside => *c = crate::layer_multi_cmds::shift_surface(c, dx, dy),
+        (Some(c), Some(dx), Some(dy)) if inside && stays_inside && !anchored => *c = crate::layer_multi_cmds::shift_surface(c, dx, dy),
         _ => refresh_shape(doc, sh),
     }
 }
