@@ -2046,6 +2046,9 @@ copying a library pattern into the document. Its polygon rounds only the outer p
 | `crates/io/src/vector_map.rs` (`shape_blocks`) | review BR2: a pattern-filled shape always gets a `vstk` (stroke off), as Photoshop's shapes have, so it reopens from PSD as a shape and not as a pattern fill layer with a vector mask (`psd_import::soft_shape_fill`) |
 | `crates/io/src/psd_import.rs` | review BR2: a shape with no stored pixels and a pattern paint is left unrendered in the layer pass and drawn by `render_pattern_shapes` in `finish_import`, once the document's patterns are read |
 | `crates/engine/src/cmd/vector_cmds/shape.rs` (`paste_shape_fill`, `paste_shape_stroke`) | review BR2: Paste Fill and Paste Complete Stroke copy the pasted pattern into the document (`shape_pattern::pasted`: the document it came from, else the library) in the same step |
+| `crates/compose/src/shape_split.rs` | 0.6.0 fix BR2-H1: `split` is a wrapper of `split_in`, which draws both parts through `shape_pattern::render_shape_in` with the render's patterns and hashes them into the key (`shape_pattern::hash_patterns`), so a stroked pattern shape with effects or clipped layers keeps its pattern in the fill and the stroke |
+| `crates/compose/src/composite.rs`, `crates/compose/src/pattern.rs` | 0.6.0 fix BR2-H1: `split_parts_with` calls `split_in` with `cx.patterns`; `PreparedPatterns::mode` |
+| `crates/gpu/src/plan/planner.rs` | 0.6.0 fix BR2-H1: the two shape splits call `split_in` with the plan's patterns and mode (test in `plan/pigment_lower.rs`) |
 
 The interface (`crates/ui-egui/src/tools/shape_pattern_ui.rs`, new; tests in `shape_pattern_ui_tests.rs` and
 `tools/vector_ui/pattern_paint_tests.rs`):

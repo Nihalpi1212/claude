@@ -5,7 +5,8 @@
 //! patterns, laid out as a Pattern Fill layer seen through the shape's path is (Photoshop stores
 //! a shape layer so): linked patterns start at the path's bounds, in the document's colour mode.
 
-use photocraft_doc::{Document, Fill, ShapeLayer};
+use photocraft_color::{ColorMode, PixelFormat};
+use photocraft_doc::{Document, Fill, Pattern, ShapeLayer};
 use photocraft_geom::Rect;
 use photocraft_raster::Surface;
 use photocraft_vector::Paint;
@@ -36,9 +37,14 @@ pub fn frame(sh: &ShapeLayer, canvas: Rect) -> Rect {
 /// colour or a gradient, and for a pattern the document doesn't hold or can't paint (it stays
 /// transparent, as before).
 pub fn paint(doc: &Document, f: &Fill, frame: Rect) -> Option<Paint> {
+    paint_in(&doc.patterns, doc.pixel_format().mode, f, frame)
+}
+
+/// [`paint`] from the pattern table `patterns`, painted into a document of colour mode `mode`.
+pub fn paint_in(patterns: &[Pattern], mode: ColorMode, f: &Fill, frame: Rect) -> Option<Paint> {
     let Fill::Pattern { name, id, scale, angle, link, phase } = f else { return None };
-    let pat = photocraft_doc::pattern::find(&doc.patterns, id, name)?;
-    let tile = Tile::new_in(pat, doc.pixel_format().mode)?;
+    let pat = photocraft_doc::pattern::find(patterns, id, name)?;
+    let tile = Tile::new_in(pat, mode)?;
     let place = Placement::new(frame, *link, *phase, *scale, *angle);
     Some(Paint::Sampled(SampledPaint::new(move |x, y| tile.sample_area(&place, x, y))))
 }
@@ -52,6 +58,31 @@ pub fn render_shape(doc: &Document, sh: &ShapeLayer) -> Surface {
     }
     let frame = frame(sh, canvas);
     photocraft_vector::sampled_paint::render_shape_with(sh, doc.pixel_format(), canvas, |f| paint(doc, f, frame))
+}
+
+/// `sh` over `canvas` in `format`, as [`render_shape`] draws it, with its pattern paints from
+/// `patterns` in colour mode `mode` (the fill part and the stroke part `shape_split` draws).
+pub fn render_shape_in(sh: &ShapeLayer, format: PixelFormat, canvas: Rect, patterns: &[Pattern], mode: ColorMode) -> Surface {
+    if !has_pattern(sh) {
+        return photocraft_vector::render_shape(sh, format, canvas);
+    }
+    let frame = frame(sh, canvas);
+    photocraft_vector::sampled_paint::render_shape_with(sh, format, canvas, |f| paint_in(patterns, mode, f, frame))
+}
+
+/// Hashes what [`render_shape_in`] reads of `patterns` for `sh`: each pattern paint's pattern
+/// (its id, name and size, or that it is missing) and `mode`. Nothing for a shape without one.
+pub fn hash_patterns(sh: &ShapeLayer, patterns: &[Pattern], mode: ColorMode, h: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    if !has_pattern(sh) {
+        return;
+    }
+    format!("{mode:?}").hash(h);
+    for f in [sh.fill.as_ref(), sh.stroke.as_ref().map(|s| &s.paint)].into_iter().flatten() {
+        if let Fill::Pattern { name, id, .. } = f {
+            photocraft_doc::pattern::find(patterns, id, name).map(|p| (&p.id, &p.name, p.width, p.height, p.is_paintable())).hash(h);
+        }
+    }
 }
 
 #[cfg(test)]

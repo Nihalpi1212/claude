@@ -97,3 +97,71 @@ fn hostile_placements_never_panic() {
     assert!(frame(&huge, d.bounds()) == d.bounds());
     let _ = render_shape(&d, &huge);
 }
+
+/// A stroked pattern shape with an effect or a clipped layer composites through
+/// `shape_split` (the vector stroke above the clipped layers and interior effects): the fill
+/// part must hold the pattern, not leave it to the fitted stroke (BR2-H1).
+fn split_doc(fill_paint: Fill, stroke: ShapeStroke) -> Document {
+    let mut d = doc(ColorMode::Rgb, SampleType::U8);
+    let mut sh = ShapeLayer { path: photocraft_vector::shapes::rect(9.0, 7.0, 40.0, 30.0), fill: Some(fill_paint), stroke: Some(stroke), ..Default::default() };
+    sh.cache = Some(render_shape(&d, &sh));
+    d.layers.push(Layer::new("Shape", LayerContent::Shape(sh)));
+    d
+}
+
+fn flat_px(d: &Document, x: usize, y: usize) -> [f32; 4] {
+    crate::flatten(d).px[y * d.size.width as usize + x]
+}
+
+fn is_checker(p: [f32; 4]) -> bool {
+    let near = |q: [f32; 3]| (0..3).all(|i| (p[i] - q[i]).abs() < 0.05);
+    near([0.9, 0.85, 0.2]) || near([0.1, 0.3, 0.8])
+}
+
+#[test]
+fn a_split_pattern_shape_keeps_its_pattern_under_clipped_layers_and_effects() {
+    use photocraft_doc::{Effect, FxCommon};
+    let black = ShapeStroke { width: 4.0, paint: Fill::Solid(Color::BLACK), ..Default::default() };
+    // (a) A red layer clipped to the pattern shape shows inside it.
+    let mut d = split_doc(fill(1.0, 0.0, true, (0.0, 0.0)), black.clone());
+    let mut red = Layer::raster("Red", PixelFormat::RGBA8);
+    red.surface_mut().unwrap().fill_rect(d.bounds(), &[1.0, 0.0, 0.0, 1.0]);
+    red.clipped = true;
+    d.layers.push(red);
+    let p = flat_px(&d, 25, 18);
+    assert!(p[0] > 0.95 && p[1] < 0.05 && p[2] < 0.05, "the clipped layer shows inside the shape: {p:?}");
+    // The stroke stays above the clipped layer.
+    let p = flat_px(&d, 9, 18);
+    assert!(p[0] < 0.05 && p[1] < 0.05 && p[2] < 0.05, "black stroke on top: {p:?}");
+    // (b) A Color Overlay covers the pattern interior.
+    let mut d = split_doc(fill(1.0, 0.0, true, (0.0, 0.0)), black);
+    if let Some(l) = d.layers.last_mut() {
+        l.effects.items.push(Effect::ColorOverlay { common: FxCommon::new(photocraft_color::BlendMode::Normal, 1.0), color: Color::rgb(0.0, 0.0, 1.0) });
+    }
+    let p = flat_px(&d, 25, 18);
+    assert!(p[0] < 0.05 && p[1] < 0.05 && p[2] > 0.95, "the overlay covers the interior: {p:?}");
+    // (c) A pattern stroke (inside) over a solid fill, with a drop shadow, keeps its pattern.
+    let stroke = ShapeStroke { width: 4.0, paint: fill(1.0, 0.0, true, (0.0, 0.0)), align: photocraft_doc::vector::StrokeAlign::Inside, ..Default::default() };
+    let mut d = split_doc(Fill::Solid(Color::rgb(1.0, 0.0, 0.0)), stroke);
+    if let Some(l) = d.layers.last_mut() {
+        l.effects.items.push(Effect::DropShadow(photocraft_doc::Shadow {
+            common: FxCommon::new(photocraft_color::BlendMode::Normal, 1.0),
+            color: Color::BLACK,
+            angle: 90.0,
+            use_global_light: false,
+            distance: 3.0,
+            spread: 0.0,
+            size: 0.0,
+            contour: photocraft_doc::Contour::Linear,
+            anti_alias: false,
+            noise: 0.0,
+            knocks_out: true,
+        }));
+    }
+    for x in [10, 11] {
+        let p = flat_px(&d, x, 18);
+        assert!(is_checker(p), "the inside pattern stroke shows at x {x}: {p:?}");
+    }
+    let p = flat_px(&d, 25, 18);
+    assert!(p[0] > 0.95 && p[1] < 0.05, "the red fill inside: {p:?}");
+}
