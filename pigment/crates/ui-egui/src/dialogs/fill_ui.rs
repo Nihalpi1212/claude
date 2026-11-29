@@ -95,7 +95,7 @@ pub fn open(app: &mut PhotocraftApp) -> DialogId {
     }
     let ctx = app.ctx().clone();
     let patterns = crate::panels::preset_browser::pattern_rows(app, &ctx);
-    let has_path = script_path.is_some() || app.session.active().is_some_and(|st| st.doc.work_path.is_some());
+    let has_path = crate::dialogs::fill_script_rows::has_path(app);
     let rows = rows([r, g, b], first.clone(), has_path);
     let reset = defaults([r, g, b], first);
     let title = Label::from(tl!("Fill"));
@@ -153,7 +153,7 @@ pub(crate) fn check(app: &mut PhotocraftApp, result: &ParamResult) -> Result<(),
     if captured.get("document").and_then(Value::as_u64) != Some(st.doc.id.0) || captured.get("layer").is_some_and(|layer| layer != &json!(st.active_layer)) {
         return Err(Label::from(tl!("The document or active layer changed. Open Fill again.")));
     }
-    Ok(())
+    crate::dialogs::fill_script_rows::check(app, &result.fields) // Pigment: Place Along Path needs a path (review BR2)
 }
 
 /// Fill with the confirmed choices; they are remembered only when the fill succeeded.

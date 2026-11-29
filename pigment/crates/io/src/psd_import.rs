@@ -610,7 +610,8 @@ impl Ctx<'_> {
             if self.fatal_error.is_none() && (soft || ((rec.rect.is_empty() || rec.rect.size().is_err()) && (!sh.path.subpaths.is_empty() || sh.path.inverted)))
             {
                 let canvas = Rect::new(0, 0, self.file.header.width as i32, self.file.header.height as i32);
-                sh.cache = Some(photocraft_vector::render_shape(&sh, self.fmt, canvas));
+                // Pigment (review BR2): a pattern paint needs the document's patterns; `finish_import` renders it.
+                sh.cache = (!photocraft_compose::shape_pattern::has_pattern(&sh)).then(|| photocraft_vector::render_shape(&sh, self.fmt, canvas));
             }
             LayerContent::Shape(sh)
         } else if let Some(k) = fill_key {
@@ -1394,12 +1395,44 @@ fn finish_import(mut doc: Document, mut cx: Ctx<'_>, ctl: &photocraft_raster::In
     (doc.layer_comps, doc.last_applied_comp, doc.last_document_state) = (comps, applied, state);
     cx.warnings.extend(warnings);
     crate::slices_map::import(&mut doc);
+    render_pattern_shapes(&mut doc); // Pigment (review BR2)
     cx.warnings.extend(crate::text_styles_map::import(&mut doc));
     if ctl.cancelled() {
         return None;
     }
     ctl.progress(1.0);
     Some((doc, cx.warnings, cx.damaged, cx.fatal_error))
+}
+
+/// Pigment (review BR2): renders the shapes whose pattern paints were left unrendered (no stored
+/// pixels to show them) from the document's patterns, as the engine renders a pattern shape.
+fn render_pattern_shapes(doc: &mut Document) {
+    fn walk(layers: &mut [Layer], doc: &Document) {
+        for l in layers {
+            if let LayerContent::Shape(sh) = &mut l.content
+                && sh.cache.is_none()
+                && photocraft_compose::shape_pattern::has_pattern(sh)
+            {
+                sh.cache = Some(photocraft_compose::shape_pattern::render_shape(doc, sh));
+            }
+            if let Some(children) = l.children_mut() {
+                walk(children, doc);
+            }
+        }
+    }
+    fn pending(ls: &[Layer]) -> bool {
+        ls.iter().any(|l| {
+            matches!(&l.content, LayerContent::Shape(sh) if sh.cache.is_none() && photocraft_compose::shape_pattern::has_pattern(sh))
+                || l.children().is_some_and(pending)
+        })
+    }
+    if !pending(&doc.layers) {
+        return;
+    }
+    // What the renderer reads: the canvas, the pixel format and the patterns.
+    let mut patterns = Document::new("", doc.size, doc.mode, doc.depth);
+    patterns.patterns = doc.patterns.clone();
+    walk(&mut doc.layers, &patterns);
 }
 
 fn decode_merged(

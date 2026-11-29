@@ -50,7 +50,8 @@ pub(super) fn copy_shape_stroke(s: &mut Session, _p: &Value) -> Result<Value> {
 pub(super) fn paste_shape_fill(s: &mut Session, p: &Value) -> Result<Value> {
     let fill = s.path_fill_clipboard.clone().ok_or_else(|| EngineError::Other("no shape fill copied".into()))?;
     let id = layer_id(s, p)?;
-    with_shape(s, id, "Paste Fill", |shape, _| {
+    let pats = super::shape_pattern::pasted(s, &fill); // Pigment: the pattern comes along (review BR2)
+    with_shape_patterns(s, id, "Paste Fill", &pats, |shape, _| {
         shape.fill = Some(fill);
         Ok(())
     })?;
@@ -60,7 +61,8 @@ pub(super) fn paste_shape_fill(s: &mut Session, p: &Value) -> Result<Value> {
 pub(super) fn paste_shape_stroke(s: &mut Session, p: &Value) -> Result<Value> {
     let stroke = s.path_stroke_clipboard.clone().ok_or_else(|| EngineError::Other("no shape stroke copied".into()))?;
     let id = layer_id(s, p)?;
-    with_shape(s, id, "Paste Complete Stroke", |shape, _| {
+    let pats = super::shape_pattern::pasted(s, &stroke.paint); // Pigment: the pattern comes along (review BR2)
+    with_shape_patterns(s, id, "Paste Complete Stroke", &pats, |shape, _| {
         shape.stroke = Some(stroke);
         Ok(())
     })?;

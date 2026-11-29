@@ -51,7 +51,11 @@ fn close(a: (String, String, f32, f32, bool, (f32, f32)), b: (String, String, f3
 }
 
 fn pattern_doc() -> Document {
-    let mut d = Document::with_background("p", Size::new(128, 96), ColorMode::Rgb, SampleType::U8, Color::WHITE);
+    pattern_doc_at(SampleType::U8)
+}
+
+fn pattern_doc_at(depth: SampleType) -> Document {
+    let mut d = Document::with_background("p", Size::new(128, 96), ColorMode::Rgb, depth, Color::WHITE);
     let (bricks, dots) = (
         checker("1f6c1b0e-0000-4000-8000-00000000b015", "Bricks", [0.7, 0.2, 0.1, 1.0]),
         checker("2f6c1b0e-0000-4000-8000-00000000b015", "Dots", [0.1, 0.3, 0.8, 1.0]),
@@ -67,7 +71,12 @@ fn pattern_doc() -> Document {
         ..Default::default()
     };
     d.patterns.extend([bricks, dots]);
-    d.layers.push(shape(sh, "Patterned"));
+    // The cache as the engine renders it (`refresh_shape`): the patterns drawn.
+    let mut layer = shape(sh, "Patterned");
+    if let LayerContent::Shape(sh) = &mut layer.content {
+        sh.cache = Some(photocraft_compose::shape_pattern::render_shape(&d, sh));
+    }
+    d.layers.push(layer);
     d
 }
 
@@ -123,5 +132,33 @@ fn a_smoothed_star_keeps_its_outline_in_psd_and_stays_live_in_pigment() {
             a.iter().zip(&b).all(|(p, q)| (p.x - q.x).abs() < 1e-3 && (p.y - q.y).abs() < 1e-3),
             "{smooth_corners}/{smooth_indents}: the outline survives PSD"
         );
+    }
+}
+
+/// Review BR2: a shape with a pattern fill and no stroke reopens from PSD as a shape (Photoshop's
+/// shapes carry a `vstk`; without one the importer made it a pattern fill layer with a vector
+/// mask), showing its pattern, at 8 bits (stored pixels) and at 32 bits (no stored pixels: the
+/// importer renders it from the document's patterns).
+#[test]
+fn a_pattern_filled_shape_without_a_stroke_reopens_from_psd_as_a_shape_showing_its_pattern() {
+    for depth in [SampleType::U8, SampleType::F32] {
+        let mut d = pattern_doc_at(depth);
+        let lite = Document { layers: Vec::new(), ..d.clone() };
+        let sh = match &mut d.layers.iter_mut().find(|l| l.name == "Patterned").unwrap().content {
+            LayerContent::Shape(sh) => sh,
+            _ => unreachable!(),
+        };
+        sh.stroke = None;
+        sh.cache = Some(photocraft_compose::shape_pattern::render_shape(&lite, sh));
+        let back = reopen(&d, "x.psd");
+        let got = shape_of(&back, "Patterned");
+        close(pattern(got.fill.as_ref().expect("a fill")), pattern(shape_of(&d, "Patterned").fill.as_ref().unwrap()), &format!("{depth:?} fill"));
+        assert!(got.stroke.is_none(), "{depth:?}: still no stroke");
+        let (a, b) = (photocraft_compose::flatten(&d), photocraft_compose::flatten(&back));
+        let diff = a.px.iter().zip(&b.px).flat_map(|(p, q)| p.iter().zip(q).map(|(u, v)| (u - v).abs())).fold(0.0, f32::max);
+        assert!(diff < 0.02, "{depth:?}: the reopened shape differs by {diff}");
+        // The pattern shows: the shape is not the white background.
+        let w = b.rect.width() as usize;
+        assert!((16..72).flat_map(|y| (20..108).map(move |x| y * w + x)).any(|i| b.px[i][0] < 0.75), "{depth:?}: the pattern is drawn");
     }
 }

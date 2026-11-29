@@ -201,3 +201,30 @@ fn script_params_map_each_scripts_rows() {
         }
     }
 }
+
+/// Review BR2: a remembered Place Along Path in a document without a path holds OK with the
+/// reason (Photoshop greys it), instead of running a fill that can only fail.
+#[test]
+fn a_remembered_place_along_path_without_a_path_holds_ok() {
+    let mut app = app();
+    app.run("path.set", json!({"path": {"subpaths": [{"knots": [[2, 18], [46, 18]]}]}})).unwrap();
+    let id = fill_ui::open(&mut app);
+    set(&mut app, id, "contents", json!("pattern")).unwrap();
+    set(&mut app, id, SCRIPT, json!("placeAlongPath")).unwrap();
+    confirm(&mut app, id);
+    assert_eq!(open_count(&app), 0, "with a path OK fills");
+    // A new document without a path: the dialog remembers Place Along Path.
+    app.run("file.new", json!({"width": 48, "height": 36, "background": "transparent"})).unwrap();
+    let steps = history(&app).len();
+    let id = fill_ui::open(&mut app);
+    crate::dialogs::testing::show(&mut app);
+    assert_eq!(fields(&app, id).text(SCRIPT), Some("placeAlongPath"), "remembered");
+    let held = check(&app, &fields(&app, id)).expect_err("held without a path");
+    assert!(held.as_str().contains("needs a path"), "{held:?}");
+    confirm(&mut app, id);
+    assert_eq!(open_count(&app), 1, "OK is held: the dialog stays open");
+    assert_eq!(history(&app).len(), steps, "nothing ran");
+    // Choosing None lets OK through.
+    set(&mut app, id, SCRIPT, json!(NONE)).unwrap();
+    assert!(check(&app, &fields(&app, id)).is_ok());
+}

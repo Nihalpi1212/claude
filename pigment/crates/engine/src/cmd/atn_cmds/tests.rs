@@ -7072,3 +7072,18 @@ fn whole_library_conditional_scopes_roundtrip() {
     let params = &s.actions.list.actions()[0].steps[0].params;
     assert_eq!((params["then"].as_str(), params["else"].as_str()), (Some("Target"), Some("Target")), "{params}");
 }
+
+/// Pigment (review BR2): Photoshop's Select and Mask descriptors carry no Refine Mode, so a step
+/// with Object Aware (B14) is not exported as a Color Aware one; Color Aware still exports.
+#[test]
+fn an_object_aware_select_and_mask_step_is_not_exported_as_color_aware() {
+    for sample in [None, Some(true)] {
+        let mut p = json!({"radius": 3, "output": "layerMask", "refineMode": "object"});
+        if let Some(v) = sample {
+            p["sampleAllLayers"] = json!(v);
+        }
+        assert!(event_and_descriptor("select.refineEdge", &p).is_none(), "{p}");
+        p["refineMode"] = json!("color");
+        assert!(event_and_descriptor("select.refineEdge", &p).is_some(), "{p}");
+    }
+}
