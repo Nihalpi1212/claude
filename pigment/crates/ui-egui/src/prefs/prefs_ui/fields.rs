@@ -221,6 +221,8 @@ fn label_override(key: &str) -> Option<&'static str> {
         "lowLatencyDrawing" => "Low-Latency Drawing (vsync off, applies at next launch)",
         "sizeLimitMb" => "Scratch Size Limit (MB, 0 = No Limit)",
         "gpuMemoryMb" => "GPU Memory (MB, 0 = Automatic)",
+        // Pigment (B8): Check Spelling's Hunspell dictionaries.
+        "dictionariesFolder" => "Dictionaries Folder",
         _ => return None,
     })
 }
@@ -299,5 +301,14 @@ mod pigment_tests {
                 assert!(!text.contains(".pcraft") && !text.contains(upstream), "{}: {text}", r.key);
             }
         }
+    }
+
+    /// B8: Preferences › Type shows the spelling dictionaries folder.
+    #[test]
+    fn type_shows_the_dictionaries_folder() {
+        let rules = super::rules();
+        let rule = rules.iter().find(|r| r.key == "type.dictionariesFolder").expect("a Preferences › Type row");
+        assert!(!rule.hidden);
+        assert_eq!(rule.label.as_deref(), Some("Dictionaries Folder"));
     }
 }

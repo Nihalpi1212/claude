@@ -829,6 +829,7 @@ fn automation_rejects_ambient_path_commands_and_preferences() {
         "plugIns.additionalPluginsFolder",
         "fileHandling.lutFolder",
         "fileHandling",
+        "type.dictionariesFolder",
         "scratchDisks.disks",
         "integrations",
         "integrations.readRoot",

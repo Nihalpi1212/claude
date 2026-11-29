@@ -49,8 +49,9 @@ craft-print = { workspace = true }
 # The framework through its facade: the actions model (`craft::automation`), the `.kys` model
 # (`craft::keymap`), the palette (`craft::color_ui`), preferences storage and autosave
 # (`craft::settings`, `craft::platform`), and `craft::theme::ThemeId`, the theme ids the
-# appearance preferences hold.
-craft = { workspace = true, features = ["automation", "color-ui", "keymap", "platform", "settings"] }
+# appearance preferences hold. Pigment: `proof` (craft-proof), Check Spelling in each run's language
+# (cmd/type_spell_cmds/lang.rs).
+craft = { workspace = true, features = ["automation", "color-ui", "keymap", "platform", "settings", "proof"] }
 
 # Release tags use the same semantic versions as Cargo.
 semver = "1"

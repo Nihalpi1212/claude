@@ -763,6 +763,8 @@ fn preference_uses_ambient_filesystem(path: &str) -> bool {
     matches!(section, "colorSettings" | "scriptEvents" | "historyLog" | "plugIns" | "scratchDisks")
         || (section == "fileHandling" && key.is_none_or(|key| key == "lutFolder"))
         || (section == "integrations" && key.is_none_or(|key| matches!(key, "readRoot" | "writeRoot")))
+        // Pigment (B8): Check Spelling reads dictionaries from this folder.
+        || (section == "type" && key.is_none_or(|key| key == "dictionariesFolder"))
 }
 
 fn command_uses_ambient_path(id: &str, params: &Value) -> bool {
