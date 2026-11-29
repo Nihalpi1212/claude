@@ -533,6 +533,7 @@ fn canvas_controls(
     crate::move_box::show(app, ui, rect);
     crate::move_hover::show(app, ui, rect, pointer);
     crate::move_distance::show(app, ui, rect, pointer);
+    crate::canvas::snap_spacing::show(app, ui, rect); // Pigment: smart guide spacing
     crate::artboard_tool::show_overlay(app, ui, rect);
     crate::frame_tool::show(app, ui, rect);
     crate::shape_controls::show(app, ui);

@@ -55,6 +55,8 @@ pub mod sampling;
 pub mod scroll_all_windows;
 pub mod select_mask_view;
 pub mod snap_ui;
+// Pigment: smart guide spacing
+pub(crate) mod snap_spacing;
 pub(crate) mod start_screen;
 pub(crate) mod strokes;
 pub(crate) use strokes::ClonePreviewCache;
