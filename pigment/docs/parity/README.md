@@ -151,7 +151,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 
 | Entry | Pigment 0.4 | PhotoCraft and Pigment 0.5.0 | 0.6 package |
 |---|---|---|---|
-| Cursors: brush leash colour † | Done | Partial: Other Cursors and Brush Preview colour, no leash colour | B17 |
+| Cursors: brush leash colour † | Done | Done in 0.6: Preferences › Cursors › Show Leash While Smoothing and Leash Color (the JavaScript Pigment's blue by default) | B17 |
 | Color Lookup Tables (export) | Partial | Done in 0.6: `.cube`, `.3dl`, `.csp` and ICC (RGB documents) at once, Description, Copyright, Quality up to 256 points, lowercase extensions | F2 |
 | Export As: GIF | Done | Done in 0.6: GIF in Export As, with Transparency | F2 |
 | Open: AVIF | Done | Done in 0.6: AVIF opens (8, 10 and 12-bit, alpha, grids, rotation, ICC, Exif and XMP), read only | F3 |
@@ -200,7 +200,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Object Selection: Lasso mode, Object Subtract, Hard Edge | Approximate | Done in 0.6: Mode (Rectangle or Lasso) and Object Subtract in the options bar; Hard Edge is upstream's, measured against Photoshop | B16 |
 | Smart guides and measurement labels | Done | Done in 0.6: distances to the nearest layer (or the canvas) during a Move drag, labelled equal gaps, ⌘-hover distances | B9 |
 | Noise gradients | Done | Missing | P3 |
-| Adjustment Brush tool | Done | Missing | B17 |
+| Adjustment Brush tool | Done | Done in 0.6: in the Brush group (B); the first stroke makes an adjustment layer of the bar's kind with a hide-all mask and paints it, in one History state; Add or Subtract (⌥), Opacity and Flow; Properties opens; `.tpl` and Pigment 0.4 tool presets of it load | B17 |
 
 ### Panels and workspace (7) and further features (2)
 

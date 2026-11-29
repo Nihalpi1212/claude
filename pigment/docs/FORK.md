@@ -2059,6 +2059,67 @@ The interface (`crates/ui-egui/src/tools/shape_pattern_ui.rs`, new; tests in `sh
 | `crates/ui-egui/src/tools.rs`, `crates/ui-egui/src/lib.rs` | `mod shape_pattern_ui;` and its `use` |
 | `crates/ui-egui/src/tools/vector_ui.rs` | the `pattern_paint_tests` module |
 
+### The Adjustment Brush tool; Preferences › Cursors › Brush Leash
+
+PORTS-B B17 (rows 36 and 38, REBASE-BR2 "B17"). Upstream has no Adjustment Brush, and its smoothing string (the brush
+leash) is always the framework's `StraightLinePreview` in the theme's overlay colour.
+- **The tool** (`crates/ui-egui/src/tools/adjustment_brush.rs`, new; tests in `adjustment_brush_tests.rs`):
+  `Tool::AdjustmentBrush` ("Adjustment Brush Tool", key B, last in the Brush group, a brush-like tool), its
+  `ToolCommand` (`toolSelect.adjustmentBrush`, alias `tools.select.adjustmentBrush`) and an original icon
+  (`assets/icons/adjustment-brush.svg`, in `icon_data.rs` and `ATTRIBUTION.md`).
+  - The first stroke, when the active layer is not an adjustment layer of the bar's kind with a mask, runs
+    `layer.newAdjustmentLayer.<kind>` and `layer.layerMask.hideAll`, and the stroke is the Brush's own `paint.stroke`
+    (live preview and commit) with `"target":"mask"` and `"color"` white; all of them carry one `"coalesce"` key, so
+    the layer and its first stroke are one History state (labelled "New <kind> Layer"). Properties then opens.
+  - With a selection, the new layer takes it as its mask and drops it (upstream's rule for new adjustment layers), so
+    the brush loads it back (`select.loadSelection` from the mask, same key) before hiding the mask: the selection
+    still limits the paint and stays.
+  - Later strokes on such a layer paint its mask, each a state of its own. Subtract, or ⌥ at the press, paints black;
+    with no such layer it is refused in the status bar (the JavaScript app's rule). The swatches never change.
+  - A press that makes a layer is not refused for the active layer's lock, visibility or kind (it paints none of
+    them); a press on the adjustment layer has the painting tools' refusals.
+  - The options bar: Adjustment (every `layer.newAdjustmentLayer.*` command of the registry, by its label), Mode (Add,
+    Subtract), Opacity and Flow, after the brush picker. `ToolOptions.adjustment_brush_kind` (default
+    `brightnessContrast`) and `adjustment_brush_mode` are appended to the struct; Reset Tool and tool presets cover them.
+  - `.tpl` files: the class `adjustmentBrushTool` (best knowledge; the JavaScript app wrote the same, no file from
+    Photoshop was read), and the JavaScript tool `adjustment-brush` with its `kind` and `mode`, so Pigment 0.4/0.5
+    presets of the tool load, and Migrate Presets takes them.
+- **The leash** (`crates/ui-egui/src/tools/brush_leash.rs`, new; tests in `brush_leash_tests.rs`):
+  `prefs::Cursors.show_brush_leash` (default on) and `brush_leash_color` (`cursors.brushLeashColor`, a `#rrggbb`
+  colour, default the JavaScript Pigment's `#4080ff`: no Photoshop sample was available to read Photoshop's default).
+  Preferences › Cursors shows them as "Show Leash While Smoothing" and "Leash Color" (built from the struct). Off, no
+  string is drawn. In the theme's own overlay colour the framework line draws it; in any other colour Pigment draws
+  the same shape (thick halo, thin line, dot at the brush end) with egui's painter in canvas space, because
+  `StraightLinePreview` takes no colour.
+
+| Upstream file | Hook |
+|---|---|
+| `crates/ui-egui/src/state/tool.rs` | `Tool::AdjustmentBrush` in the enum, `ALL` (70), `label`, `is_brushlike` and `key` |
+| `crates/ui-egui/src/panels/tool_commands.rs` | the `ToolCommand::AdjustmentBrush` variant and its two mapping arms |
+| `crates/ui-egui/src/panels/toolbar.rs` | the tool in the Brush slot of `TOOL_SECTIONS` |
+| `crates/ui-egui/src/icon_data.rs` | the `adjustment-brush` row |
+| `crates/ui-egui/src/state/tool_options.rs` | `adjustment_brush_kind` and `adjustment_brush_mode` at the end of `ToolOptions` and its `Default` |
+| `crates/ui-egui/src/tools/tool_reset.rs` | the Adjustment Brush's `reset!` list |
+| `crates/ui-egui/src/tools.rs`, `lib.rs` | `pub mod adjustment_brush;`, `pub(crate) mod brush_leash;` and their re-exports; the `PhotocraftApp::adjustment_brush` field (`app.rs`: its default) |
+| `crates/ui-egui/src/canvas/strokes.rs` | one line in `stroke_params` (`adjustment_brush::stroke_params`); the tool in `strokes_live`; the tool in `finish`'s `commit_brush_stroke` arm and the `after_stroke` line after it |
+| `crates/ui-egui/src/canvas/paint_tool.rs` | the `before_stroke` call in `begin` after `sync_tool_brush`; `adjustment_brush::cancel` in `drop_stroke` |
+| `crates/ui-egui/src/canvas/tools/mod.rs` | the `adjustment_brush::preflight` line first in `Preflight::refused` |
+| `crates/ui-egui/src/tools/retouch_ui/bar.rs` | the `Tool::AdjustmentBrush` arm (`adjustment_brush::bar`) |
+| `crates/ui-egui/src/tools/brush_feedback.rs` | `show_smoothing_string` hands the line to `brush_leash::show` (the framework's import moved there) |
+| `crates/ui-egui/src/prefs/prefs_ui/fields.rs` | the two `label_override` rows |
+| `crates/engine/src/prefs.rs` | `show_brush_leash` and `brush_leash_color` at the end of `Cursors` and its `Default`; `AdjustmentBrush` in `DEFAULT_TOOLBAR`'s Brush group |
+| `crates/engine/src/shell_commands.rs` | the `tools.select.adjustmentBrush` row of `TOOLS` (shortcuts, toolbar names) |
+| `crates/engine/src/prefs/validate.rs` | `brushLeashColor` among `is_color`'s leaves |
+| `crates/engine/src/prefs/tests.rs` | `brush_leash_preferences_validate_and_round_trip` |
+| `crates/io/src/tpl_map.rs` | the `adjustmentBrush` class, the `adjustment-brush` JavaScript tool, `adjustmentBrush` among `PAINTING`, its `kind`/`mode` arm in `common_from_js` and `js_kind` |
+| `crates/io/src/tpl_map/tests.rs`, `crates/engine/src/presets/tools/tpl/tests.rs`, `crates/engine/tests/it/migrate_pigment_04.rs`, `crates/ui-egui/src/panels/preset_panels/tool_presets_menu/tests.rs`, `crates/ui-egui/src/dialogs/migrate_presets_ui/tests.rs` | the JavaScript fixtures' Adjust Brush preset now loads (8 presets, tools 4, 23 migrated) |
+| `crates/ui-egui/src/state.rs` (test), `crates/ui-egui/src/prefs/prefs_ui/shortcut_capture_tests.rs`, `README.md` | `Tool::ALL` is 70; the B key's holders; the README's tool count and list |
+
+**For the project's owner (craft-libs request, optional):** a per-instance colour on `StraightLinePreview`
+(`CL/ui-canvas/src/canvas_controls/line_preview.rs`), e.g. `.color(Color32)` taking the place of the overlay
+`stroke` token for the line and the dot while keeping the halo. With it, `brush_leash::show` would always hand the line
+to the framework and drop its own painter.
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):

@@ -75,7 +75,8 @@ impl PhotocraftApp {
             move_distance: None,
             snap_spacing: None,
             lens_correction: None,
-            focus_area: None, // Pigment: Focus Area (B14)
+            focus_area: None,                     // Pigment: Focus Area (B14)
+            adjustment_brush: Default::default(), // Pigment: the Adjustment Brush (B17)
             object_finder: None,
             blend_preview: None,
             reorder_preview: None,

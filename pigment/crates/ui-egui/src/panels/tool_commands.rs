@@ -56,6 +56,9 @@ pub(crate) enum ToolCommand {
     MixerBrush,
     #[command(label = "Color Replacement Tool", icon = "brush_replace", kind = "tool", group = "B", default = "B", alias = "tools.select.colorReplacement")]
     ColorReplacement,
+    // Pigment (B17): the Adjustment Brush, in the Brush group (B).
+    #[command(label = "Adjustment Brush Tool", icon = "adjustment-brush", kind = "tool", group = "B", default = "B", alias = "tools.select.adjustmentBrush")]
+    AdjustmentBrush,
     #[command(label = "Eraser Tool", icon = "eraser", kind = "tool", group = "E", default = "E", alias = "tools.select.eraser")]
     Eraser,
     #[command(label = "Background Eraser Tool", icon = "eraser_background", kind = "tool", group = "E", default = "E", alias = "tools.select.backgroundEraser")]
@@ -192,6 +195,7 @@ pub(crate) fn command_of(tool: Tool) -> ToolCommand {
         Tool::Pencil => ToolCommand::Pencil,
         Tool::MixerBrush => ToolCommand::MixerBrush,
         Tool::ColorReplacement => ToolCommand::ColorReplacement,
+        Tool::AdjustmentBrush => ToolCommand::AdjustmentBrush, // Pigment (B17)
         Tool::Eraser => ToolCommand::Eraser,
         Tool::BackgroundEraser => ToolCommand::BackgroundEraser,
         Tool::MagicEraser => ToolCommand::MagicEraser,
@@ -267,6 +271,7 @@ pub(crate) fn tool_of(command: ToolCommand) -> Tool {
         ToolCommand::Pencil => Tool::Pencil,
         ToolCommand::MixerBrush => Tool::MixerBrush,
         ToolCommand::ColorReplacement => Tool::ColorReplacement,
+        ToolCommand::AdjustmentBrush => Tool::AdjustmentBrush, // Pigment (B17)
         ToolCommand::Eraser => Tool::Eraser,
         ToolCommand::BackgroundEraser => Tool::BackgroundEraser,
         ToolCommand::MagicEraser => Tool::MagicEraser,

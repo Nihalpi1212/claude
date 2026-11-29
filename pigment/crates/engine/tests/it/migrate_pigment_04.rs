@@ -56,14 +56,15 @@ fn every_kind_of_the_folder_migrates() {
         ("patterns", 1),
         ("contours", 1),
         ("customShapes", 1),
-        ("tools", 3),
+        // Pigment (B17): the Adjustment Brush preset migrates too.
+        ("tools", 4),
         ("adjustments", 2),
         ("brushes", 2),
         ("settings", 2),
     ] {
         assert_eq!(added[kind], n, "{kind}: {r:#}");
     }
-    assert_eq!(r["migrated"], 22, "{r:#}");
+    assert_eq!(r["migrated"], 23, "{r:#}");
     assert!(r["found"].as_u64().unwrap() >= 13);
 
     check_swatches(&s);
@@ -123,6 +124,7 @@ fn check_tools(s: &Session) {
     assert_eq!(pencil.options["brush"]["tip"]["sampled"]["width"], 5, "{}", pencil.options);
     assert_eq!(pencil.options["foreground"][2].as_f64().map(|b| (b * 255.0).round()), Some(128.0));
     assert_eq!(tool("Wand 20").options["toolOptions"]["tolerance"], 20.0);
+    assert_eq!(tool("Adjust Brush").tool, "adjustmentBrush");
 }
 
 fn check_brushes_patterns_styles_shapes_contours(s: &Session) {
@@ -163,11 +165,10 @@ fn check_settings(s: &Session) {
 fn check_skipped(r: &Value) {
     // What was not migrated, each with a reason.
     let sk = skipped(r);
-    for want in
-        [("patterns", "Lost"), ("tool-presets", "Adjust Brush"), ("stroke-styles", ""), ("adjustment:shadows-highlights", ""), ("actions", "My Actions")]
-    {
+    for want in [("patterns", "Lost"), ("stroke-styles", ""), ("adjustment:shadows-highlights", ""), ("actions", "My Actions")] {
         assert!(sk.contains(&(want.0.into(), want.1.into())), "{want:?} in {sk:?}");
     }
+    assert!(!sk.iter().any(|(_, n)| n == "Adjust Brush"), "{sk:?}");
     assert!(r["skipped"].as_array().unwrap().iter().all(|k| !k["reason"].as_str().unwrap().is_empty()));
     assert!(r["skipped"].to_string().contains("record the action again"));
     // Built-ins as shipped (`{ref}`) are neither added nor reported.

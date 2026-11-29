@@ -41,7 +41,7 @@ fn the_old_apps_folder_is_offered_and_ok_migrates() {
     assert!(gradient_names(&app).iter().any(|n| n == "Sunset"));
     assert!(app.session.presets.tool_presets.iter().any(|t| t.name == "Inked Pencil"));
     assert!(!app.ui.status_error);
-    assert!(app.ui.status.starts_with("22 presets migrated."), "{}", app.ui.status);
+    assert!(app.ui.status.starts_with("23 presets migrated."), "{}", app.ui.status);
     assert!(app.ui.status.contains("not migrated"), "{}", app.ui.status);
 
     // Again: nothing new.
@@ -59,7 +59,7 @@ fn without_the_old_folder_a_folder_is_asked_for() {
     assert!(crate::dialogs::alerts::prompt_tagged::<MigratePrompt>(&app).is_none());
     app.poll_file_dialog();
     assert!(gradient_names(&app).iter().any(|n| n == "Sunset"));
-    assert!(app.ui.status.starts_with("22 presets migrated."), "{}", app.ui.status);
+    assert!(app.ui.status.starts_with("23 presets migrated."), "{}", app.ui.status);
 
     // A folder without any of the old app's files.
     let empty = std::env::temp_dir().join(format!("pigment-migrate-ui-{}", std::process::id()));
@@ -76,6 +76,6 @@ fn the_engine_command_with_a_path_runs_directly() {
     let mut app = app_with(Some(fixture()), vec![]);
     let ctx = app.ctx().clone();
     let r = crate::menus::invoke(&mut app, &ctx, COMMAND, json!({"path": fixture().to_string_lossy()})).unwrap();
-    assert_eq!(r["migrated"], 22, "{r}");
+    assert_eq!(r["migrated"], 23, "{r}"); // Pigment (B17): the Adjustment Brush preset
     assert!(crate::dialogs::alerts::prompt_tagged::<MigratePrompt>(&app).is_none());
 }

@@ -19,19 +19,20 @@ fn import_tpl_adds_replace_replaces_and_twice_adds_nothing() {
     let mut s = Session::new();
     let before = names(&s);
     let r = s.execute(IMPORT, json!({"data": js_data()})).unwrap();
-    assert_eq!(r["count"], 7, "{r}");
-    assert!(r["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains("Adjust Brush")), "{r}");
+    // Pigment (B17): the JavaScript Adjustment Brush preset reads as the tool now.
+    assert_eq!(r["count"], 8, "{r}");
+    assert!(!r["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap().contains("Adjust Brush")), "{r}");
     let after = names(&s);
     assert_eq!(&after[..before.len()], &before[..], "Load… adds after the presets already there");
-    assert_eq!(after.len(), before.len() + 7);
+    assert_eq!(after.len(), before.len() + 8);
     // The same file again: every preset is already here.
     let again = s.execute(IMPORT, json!({"data": js_data()})).unwrap();
-    assert_eq!((again["count"].as_u64(), again["skipped"].as_u64()), (Some(0), Some(7)), "{again}");
+    assert_eq!((again["count"].as_u64(), again["skipped"].as_u64()), (Some(0), Some(8)), "{again}");
     assert_eq!(names(&s), after);
     // Replace…: the file's presets alone.
     let r = s.execute(IMPORT, json!({"data": js_data(), "replace": true})).unwrap();
-    assert_eq!(r["count"], 7);
-    assert_eq!(names(&s), ["Soft Round 30", "Sampled Pencil", "Block Eraser", "Red Gradient", "Headline", "Spot Heal 20", "Dodge Highlights"]);
+    assert_eq!(r["count"], 8);
+    assert_eq!(names(&s), ["Soft Round 30", "Sampled Pencil", "Block Eraser", "Red Gradient", "Headline", "Spot Heal 20", "Dodge Highlights", "Adjust Brush"]);
     // Reset Tool Presets… brings the built-ins back.
     s.execute("tool.presets.reset", json!({})).unwrap();
     assert_eq!(names(&s), before);
