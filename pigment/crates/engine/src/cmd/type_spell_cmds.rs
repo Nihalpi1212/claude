@@ -1,8 +1,8 @@
 //! Edit › Check Spelling… and glyph insertion (Window › Glyphs).
 //!
-//! `edit.checkSpelling` checks type layers against the bundled English dictionary
-//! (`photocraft_text::spell`, SCOWL size 50) plus the user dictionary in the preferences
-//! (`userDictionary`). Headless, it lists misspellings with suggestions and changes, changes all,
+//! `edit.checkSpelling` checks type layers word by word in each run's language (Pigment, `lang`:
+//! craft-proof's dictionaries, Preferences › Type › Dictionaries Folder) plus the user dictionary
+//! in the preferences (`userDictionary`). Headless, it lists misspellings with suggestions and changes, changes all,
 //! or adds words to the dictionary; the UI's dialog drives the same actions. Offsets are
 //! character indices. An action records Check Spelling as one `{"allLayers"}` step with its
 //! dialog on, and records none of the corrections.
@@ -13,12 +13,15 @@
 use std::collections::HashSet;
 
 use photocraft_doc::{Document, LayerContent, LayerId};
-use photocraft_text::spell::Dictionary;
 use serde_json::{Value, json};
 
 use crate::commands::{CommandSpec, layer_param};
 use crate::type_cmds::{check_text_unlocked, norm_text, refresh_at, replace_text};
 use crate::{EngineError, Result, Session};
+
+// Pigment (PORTS-B B8): spelling per run language through craft-proof.
+mod lang;
+pub use lang::{dictionaries_generation, has_dictionary, sync_dictionaries_folder};
 
 fn bad(cmd: &str, msg: impl Into<String>) -> EngineError {
     EngineError::BadParams { cmd: cmd.into(), msg: msg.into() }
@@ -93,13 +96,14 @@ fn layers_param(s: &Session, p: &Value) -> Result<Vec<LayerId>> {
 
 fn list(s: &Session, p: &Value) -> Result<Value> {
     let st = s.active().ok_or(EngineError::NoDocument)?;
-    let dict = Dictionary::english();
+    sync_dictionaries_folder(s.prefs()); // Pigment (B8)
     let ok = accepted(s, p);
     let max = p.get("suggestions").and_then(Value::as_u64).unwrap_or(5) as usize;
     let mut out = Vec::new();
     for id in layers_param(s, p)? {
-        let Some(t) = text(&st.doc, id) else { continue };
-        let found = dict.misspellings(t, &ok);
+        let Some(LayerContent::Text(layer)) = st.doc.layer(id).map(|l| &l.content) else { continue };
+        let t = layer.text.as_str();
+        let found = lang::misspellings(layer, &ok); // Pigment (B8): each run's language
         // Convert every start/end byte offset to a character offset in one pass over the
         // text, instead of rescanning the prefix with char_at twice per misspelling.
         let mut offsets = Vec::with_capacity(found.len() * 2);
@@ -109,7 +113,7 @@ fn list(s: &Session, p: &Value) -> Result<Value> {
         }
         let chars = char_offsets(t, &offsets);
         for (i, m) in found.iter().enumerate() {
-            out.push(json!({ "layer": id.0, "start": chars[i * 2], "end": chars[i * 2 + 1], "word": m.word, "suggestions": dict.suggest(&m.word, max) }));
+            out.push(json!({ "layer": id.0, "start": chars[i * 2], "end": chars[i * 2 + 1], "word": m.word, "language": m.tag, "suggestions": lang::suggest(&m.word, max, m.lang) }));
         }
     }
     Ok(json!({ "misspellings": out, "count": out.len() }))
@@ -152,7 +156,7 @@ fn change_all(s: &mut Session, p: &Value) -> Result<Value> {
         .into_iter()
         .filter_map(|id| {
             let t = text(&doc, id)?;
-            let hits: Vec<(usize, usize)> = photocraft_text::spell::words(t).into_iter().filter(|(a, b)| t[*a..*b] == word).collect();
+            let hits: Vec<(usize, usize)> = lang::words(t).into_iter().filter(|(a, b)| t[*a..*b] == word).collect();
             (!hits.is_empty()).then_some((id, hits))
         })
         .collect();
@@ -226,10 +230,11 @@ fn check_spelling(s: &mut Session, p: &Value) -> Result<Value> {
         "suggest" => {
             let w = p.get("word").and_then(Value::as_str).unwrap_or("");
             let ok = accepted(s, p);
-            let d = Dictionary::english();
-            Ok(
-                json!({ "word": w, "correct": d.check(w, &ok), "suggestions": d.suggest(w, p.get("suggestions").and_then(Value::as_u64).unwrap_or(5) as usize) }),
-            )
+            // Pigment (B8): in `language` (a BCP 47 tag; none: en-US).
+            sync_dictionaries_folder(s.prefs());
+            let l = lang::proof_lang(p.get("language").and_then(Value::as_str));
+            let max = p.get("suggestions").and_then(Value::as_u64).unwrap_or(5) as usize;
+            Ok(json!({ "word": w, "correct": lang::is_correct(w, l, &ok), "suggestions": lang::suggest(w, max, l) }))
         }
         other => Err(bad("edit.checkSpelling", format!("unknown action {other:?}"))),
     }
@@ -283,7 +288,7 @@ pub fn specs() -> Vec<CommandSpec> {
             label: "Check Spelling…",
             menu: &["Edit"],
             shortcut: None,
-            params: r#"{"action":"list|change|changeAll|addToDictionary|removeFromDictionary|suggest"="list","allLayers":bool=true,"layer":id|name? (check one layer),"ignore":[word]? (Ignore All for this check),"suggestions":n=5; change: "layer"? (default: the active layer),"start","end" (chars),"word"? (verified),"replace"; changeAll: "word","replace"; addToDictionary/removeFromDictionary/suggest: "word"} → list: {"misspellings":[{"layer","start","end","word","suggestions"}],"count"} (an action records only a call without "action", as {"allLayers"} with its dialog on)"#,
+            params: r#"{"action":"list|change|changeAll|addToDictionary|removeFromDictionary|suggest"="list","allLayers":bool=true,"layer":id|name? (check one layer),"ignore":[word]? (Ignore All for this check),"suggestions":n=5; change: "layer"? (default: the active layer),"start","end" (chars),"word"? (verified),"replace"; changeAll: "word","replace"; addToDictionary/removeFromDictionary: "word"; suggest: "word","language"? (BCP 47, default en-US)} → list: {"misspellings":[{"layer","start","end","word","language" (the run's tag, null = en-US),"suggestions"}],"count"} (each word is spelled in its run's language; a language without a dictionary is not checked) (an action records only a call without "action", as {"allLayers"} with its dialog on)"#,
             enabled: has_type,
             journal: true,
             run: check_spelling,

@@ -1112,6 +1112,10 @@ pub struct TypePrefs {
     /// Favourite font families, starred in the font menu (`type.font.favorite`), in the order
     /// they were added.
     pub favorite_fonts: Vec<String>,
+    /// Pigment (PORTS-B B8): Hunspell dictionaries (`<lang>_<REGION>.aff`/`.dic`) Check Spelling
+    /// reads before the system's, for the runs' languages ("" = none). `type_spell_cmds` hands
+    /// it to craft-proof before each check.
+    pub dictionaries_folder: String,
 }
 
 impl Default for TypePrefs {
@@ -1126,6 +1130,7 @@ impl Default for TypePrefs {
             fill_new_type_layers_with_placeholder: true,
             recent_fonts: 10,
             favorite_fonts: Vec::new(),
+            dictionaries_folder: String::new(),
         }
     }
 }
