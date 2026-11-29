@@ -123,7 +123,10 @@ fn replace_asks_first_then_takes_the_files_presets() {
     let id = crate::dialogs::alerts::prompt_tagged::<ReplacePrompt>(&app).expect("Replace asks first");
     crate::dialogs::testing::confirm(&mut app, id).unwrap();
     // Pigment (B17): the JavaScript app's Adjustment Brush preset loads as the tool.
-    assert_eq!(names(&app), ["Soft Round 30", "Sampled Pencil", "Block Eraser", "Red Gradient", "Headline", "Spot Heal 20", "Dodge Highlights", "Adjust Brush"]);
+    assert_eq!(
+        names(&app),
+        ["Soft Round 30", "Sampled Pencil", "Block Eraser", "Red Gradient", "Headline", "Spot Heal 20", "Dodge Highlights", "Adjust Brush"]
+    );
     // The options the file's presets lose are noted.
     assert!(app.ui.status.contains("notes: "), "{}", app.ui.status);
     crate::panels::preset_panels::tool_presets::select(&mut app, "Adjust Brush");

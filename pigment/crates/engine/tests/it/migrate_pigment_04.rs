@@ -165,9 +165,7 @@ fn check_settings(s: &Session) {
 fn check_skipped(r: &Value) {
     // What was not migrated, each with a reason.
     let sk = skipped(r);
-    for want in
-        [("patterns", "Lost"), ("stroke-styles", ""), ("adjustment:shadows-highlights", ""), ("actions", "My Actions")]
-    {
+    for want in [("patterns", "Lost"), ("stroke-styles", ""), ("adjustment:shadows-highlights", ""), ("actions", "My Actions")] {
         assert!(sk.contains(&(want.0.into(), want.1.into())), "{want:?} in {sk:?}");
     }
     assert!(!sk.iter().any(|(_, n)| n == "Adjust Brush"), "{sk:?}");

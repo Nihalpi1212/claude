@@ -927,7 +927,7 @@ impl Default for Cursors {
             show_only_crosshair_while_painting: false,
             other: OtherCursor::Standard,
             brush_preview_color: "#ff0000".into(),
-            show_brush_leash: true,             // Pigment (B17)
+            show_brush_leash: true,              // Pigment (B17)
             brush_leash_color: "#4080ff".into(), // Pigment (B17)
         }
     }

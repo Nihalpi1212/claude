@@ -88,9 +88,10 @@ pub(crate) fn kind(app: &PhotocraftApp) -> String {
 /// Is the active layer one the brush paints: an adjustment layer of the bar's kind with a layer mask?
 pub(crate) fn targets_active(app: &PhotocraftApp) -> bool {
     let want = kind(app);
-    app.session.active().and_then(|st| st.doc.layer(st.active_layer?)).is_some_and(|l| {
-        l.mask.is_some() && matches!(&l.content, LayerContent::Adjustment(a) if photocraft_engine::commands::adjustment_kind(a) == want)
-    })
+    app.session
+        .active()
+        .and_then(|st| st.doc.layer(st.active_layer?))
+        .is_some_and(|l| l.mask.is_some() && matches!(&l.content, LayerContent::Adjustment(a) if photocraft_engine::commands::adjustment_kind(a) == want))
 }
 
 /// Does a press with `alt` held subtract?
@@ -198,7 +199,9 @@ pub(crate) fn bar(ui: &mut egui::Ui, app: &mut PhotocraftApp) -> Option<RangeAle
     let kinds: Vec<Entry<String>> = kinds().iter().map(|(id, label)| Entry::new(id.clone(), tl!(label.as_str()).to_string())).collect();
     let current = kind(app);
     let picked = Field::new(tl!("Adjustment"))
-        .show(ui, |ui, _| Select::new(tl!("Adjustment"), Bind::given(current.clone()), &kinds).tooltip(tl!("The adjustment the brush paints")).show(ui).value().cloned())
+        .show(ui, |ui, _| {
+            Select::new(tl!("Adjustment"), Bind::given(current.clone()), &kinds).tooltip(tl!("The adjustment the brush paints")).show(ui).value().cloned()
+        })
         .inner
         .flatten();
     if let Some(k) = picked {

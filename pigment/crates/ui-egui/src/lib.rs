@@ -262,12 +262,12 @@ pub use text::cjk_fonts;
 pub use text::direction;
 pub use text::served_fonts;
 pub(crate) use tools::adjustment_brush; // Pigment (B17)
-pub(crate) use tools::brush_leash; // Pigment (B17)
 use tools::align_bar;
 pub use tools::analysis;
 pub use tools::artboard_tool;
 pub use tools::bg_eraser_popup;
 pub(crate) use tools::brush_cursor;
+pub(crate) use tools::brush_leash; // Pigment (B17)
 pub use tools::brush_picker;
 pub use tools::brush_refusal;
 pub use tools::brush_resize;

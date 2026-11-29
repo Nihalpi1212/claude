@@ -558,10 +558,10 @@ impl Default for ToolOptions {
             art_history_style: default_art_history_style(),
             art_history_area: 50.0,
             art_history_tolerance: 0.0,
-            object_mode: ObjectMode::Rectangle, // Pigment (B16)
-            object_subtract: true,              // Pigment (B16)
-            polygon_smooth_corners: false,      // Pigment (B15)
-            polygon_smooth_indents: false,      // Pigment (B15)
+            object_mode: ObjectMode::Rectangle,                             // Pigment (B16)
+            object_subtract: true,                                          // Pigment (B16)
+            polygon_smooth_corners: false,                                  // Pigment (B15)
+            polygon_smooth_indents: false,                                  // Pigment (B15)
             adjustment_brush_kind: crate::adjustment_brush::default_kind(), // Pigment (B17)
             adjustment_brush_mode: crate::adjustment_brush::BrushMode::Add, // Pigment (B17)
         }
