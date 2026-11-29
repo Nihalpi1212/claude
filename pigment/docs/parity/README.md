@@ -193,8 +193,8 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Entry | Pigment 0.4 | PhotoCraft and Pigment 0.5.0 | 0.6 package |
 |---|---|---|---|
 | Pen tilt, barrel rotation and stylus wheel input † | Done | Done in 0.6, not yet confirmed on hardware: tilt and rotation through Windows Ink, the tip turns the way the pen turns (#1301), the stylus wheel on macOS and WinTab; no native Wayland pen | U3 |
-| Shape fill: none, solid, gradient, pattern | Done | Partial: no pattern fill for shapes | B15 |
-| Polygon tool: Smooth Corners, Smooth Star Indents | Done | Partial | B15 |
+| Shape fill: none, solid, gradient, pattern | Done | Done in 0.6: a Pattern tab in the Fill and Stroke chips of the options bar and of Properties (pattern, Angle, Scale, Link with Layer, Snap to Origin); pattern fills and strokes render and round-trip through PSD and `.pigment` | B15 |
+| Polygon tool: Smooth Corners, Smooth Star Indents | Done | Partial in 0.6: both in the Polygon and Star tools' gear, which also edits a polygon selected with Path Selection, and in `shape.create`/`shape.edit`; Pigment 0.4's smoothed polygons open live. Create Polygon and Shape Properties are the framework's and have no boxes yet; PSD keeps the outline, not the flags | B15 |
 | Preset management † | Done | Partial | P1a |
 | Tool Presets: `.tpl` files † | Done | Partial: no `.tpl` | P2 |
 | Object Selection: Lasso mode, Object Subtract, Hard Edge | Approximate | Done in 0.6: Mode (Rectangle or Lasso) and Object Subtract in the options bar; Hard Edge is upstream's, measured against Photoshop | B16 |

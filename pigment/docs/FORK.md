@@ -2029,6 +2029,36 @@ copying a library pattern into the document. Its polygon rounds only the outer p
 | `crates/io/src/vector_map.rs`, `crates/format/tests/it/triangle_live.rs`, `crates/vector/src/{star_outer_corner_radius,triangle_box_geometry}_tests.rs`, `crates/ui-egui/src/dialogs/shape_dialog/tests.rs` | test literals list the new fields |
 | `crates/io/tests/it/main.rs` | the `shape_pattern_polygon` module |
 
+The interface (`crates/ui-egui/src/tools/shape_pattern_ui.rs`, new; tests in `shape_pattern_ui_tests.rs` and
+`tools/vector_ui/pattern_paint_tests.rs`):
+- **The Pattern tab.** The Fill and Stroke chips of the shape options bar and of Shape Properties get the framework's
+  Pattern tab (`PaintChip::pattern_editor`), whose body is craft-draw's `PatternFillEditor` over the library's patterns
+  and the active document's own (tiles from a framework `TextureStore`). Picking or editing is `PaintChange::Pattern`:
+  `shape.edit` with the object form on the selected shape (one coalesced step), and the next shape's paint as the tool
+  default (in the slot the gradient uses, `ToolOptions.shape_fill_gradient`/`shape_stroke_gradient`). A chip shows a
+  shape's pattern with its tile.
+- **The gear.** The Polygon and Star tools have a gear after the bar: Smooth Corners and Smooth Star Indents (the
+  latter greyed for the Polygon tool, whose polygons have no indents). With a polygon shape layer selected from Path
+  or Direct Selection it edits that layer (one `shape.edit` step); with the tools it sets
+  `ToolOptions.polygon_smooth_corners`/`polygon_smooth_indents`, which the drag and Create Polygon both take through
+  `geometry_params` (sent only when on). Reset Tool resets them.
+- **Blocked by the framework** (craft-libs, pinned): the Create Polygon dialog is craft-draw's `CreateShapeDialog` and
+  the Shape Properties panel is `ShapePanel`, whose `ShapeChange` is `#[non_exhaustive]` with no smooth variants.
+  Neither can show Smooth Corners or Smooth Star Indents; Create Polygon takes the gear's values, and Properties shows
+  no boxes. The request is in `planpc/build/PKG-port-B15.md` ("For the project's owner").
+
+| Upstream file | Hook |
+|---|---|
+| `crates/ui-egui/src/tools/shape_paint_ui.rs` | `PaintChange::Pattern`; `paint_param`, `paint_of` and `fill_param` take a pattern; `ChipLibrary.patterns`, `with_patterns`, `pattern` and `decorate`; `decorate_chip` adds the Pattern tab |
+| `crates/ui-egui/src/tools/shape_options.rs` | `paint_change` takes the chip's pattern; `paint_edit` and `set_tool_paint` take `PaintChange::Pattern`; the library gets the patterns and decorates the appearance; the gear after Align Edges |
+| `crates/ui-egui/src/tools/vector_ui/options.rs` | `edit_of` lays a Pattern paint over the chip's pattern (`picks_pattern`); the Properties library gets the patterns and decorates the appearance |
+| `crates/ui-egui/src/tools/vector_ui/shapes.rs` | `geometry_params` adds the gear's smoothing to polygon and star geometry |
+| `crates/ui-egui/src/state/tool_options.rs` | `polygon_smooth_corners` and `polygon_smooth_indents` at the end of `ToolOptions` and its `Default` |
+| `crates/ui-egui/src/tools/tool_reset.rs` | both in the polygon tools' `reset!` list |
+| `crates/ui-egui/src/panels/preset_browser.rs` | `pattern_image` is `pub(crate)` |
+| `crates/ui-egui/src/tools.rs`, `crates/ui-egui/src/lib.rs` | `mod shape_pattern_ui;` and its `use` |
+| `crates/ui-egui/src/tools/vector_ui.rs` | the `pattern_paint_tests` module |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):
