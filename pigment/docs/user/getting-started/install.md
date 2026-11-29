@@ -2,10 +2,10 @@
 title: Install Pigment
 description: Download Pigment for Windows 10 or 11, macOS or Linux from its GitHub releases, and open it the first time although the builds are not code-signed.
 order: 10
-verified: 0.5.0
+verified: 0.6.0
 ---
 
-Download Pigment from the [releases page](https://github.com/Nihalpi1212/claude/releases) on GitHub. Pigment's releases are the ones named "Pigment", with tags such as `pigment-v0.5.0`. In the file names below, `<version>` stands for the version number, for example `0.5.0`.
+Download Pigment from the [releases page](https://github.com/Nihalpi1212/claude/releases) on GitHub. Pigment's releases are the ones named "Pigment", with tags such as `pigment-v0.6.0`. In the file names below, `<version>` stands for the version number, for example `0.6.0`.
 
 The builds are not code-signed, so your system warns you the first time you open Pigment. The steps for each system are below.
 
@@ -19,7 +19,7 @@ Pigment needs Windows 10 or 11 on a 64-bit Intel or AMD PC.
 
 To run without installing, download `pigment-<version>-windows-x64-portable.zip` instead and unzip it. The portable copy keeps its settings in a `PigmentData` folder next to `pigment.exe`.
 
-If Pigment 0.4 is installed, uninstall it first in **Settings › Apps**. The installer would put Pigment 0.5 in 0.4's folder but leave 0.4 in the list of installed apps, and 0.4's uninstaller, run later, deletes that folder with Pigment 0.5 in it. To keep 0.4, choose another folder on the installer's folder page instead.
+If Pigment 0.4 is installed, uninstall it first in **Settings › Apps**. The installer would put the new Pigment in 0.4's folder but leave 0.4 in the list of installed apps, and 0.4's uninstaller, run later, deletes that folder with the new Pigment in it. To keep 0.4, choose another folder on the installer's folder page instead.
 
 ## macOS
 
@@ -46,6 +46,10 @@ The first time you run the AppImage, it adds its icon and menu entry under `~/.l
 On a Wayland session, files dropped on the Pigment window do not open yet. Use **File › Open…** instead, or copy the image in your file manager and paste it with Ctrl+V. To drag and drop, start Pigment under XWayland with `WAYLAND_DISPLAY= pigment`. Pigment shows the right command for your install in a notice until you dismiss it.
 
 Other builds (Arm, Flatpak, RPM, FreeBSD, a web version) are not published yet.
+
+## Updating from Pigment 0.5
+
+Install Pigment 0.6 over 0.5 the same way; it replaces it. Your settings stay: the preferences of 0.5 are read once into the new settings file, `config.toml`, in the same settings folder, and your presets and actions stay where they were.
 
 ## Check your download
 

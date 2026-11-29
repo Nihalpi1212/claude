@@ -2,7 +2,7 @@
 title: Export an image
 description: Export a PNG, JPG, GIF, WebP, TIFF, TGA, ICO or JPEG XL from Pigment with a preview, a size estimate and a scale.
 order: 50
-verified: 0.5.0
+verified: 0.6.0
 ---
 
 Choose **File › Export › Export As…**, set the format, and click **Export**. The dialog shows a preview and an estimate of the file size before you save. Your layered document is not changed.

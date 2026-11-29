@@ -32,8 +32,8 @@
 > [!NOTE]
 > **Pigment is based on [PhotoCraft](https://github.com/storytold/photocraft)**, the open-source,
 > clean-room Photoshop reimplementation by the ArtCraft team and the PhotoCraft contributors
-> (MIT OR Apache-2.0). Pigment 0.5.0 is built on PhotoCraft 0.23.1 (revision in
-> [`UPSTREAM-REVISION`](UPSTREAM-REVISION)) and keeps almost all of its code. Pigment is an
+> (MIT OR Apache-2.0). Pigment 0.6.0 is built on PhotoCraft 0.23.1, revision `057297b` (in
+> [`UPSTREAM-REVISION`](UPSTREAM-REVISION)), and keeps almost all of its code. Pigment is an
 > independent project with its own name, icon, file extension (`.pigment`), settings folder and
 > releases. It opens PhotoCraft's `.pcraft` files. [`docs/FORK.md`](docs/FORK.md) lists exactly what
 > Pigment changed.
@@ -70,8 +70,9 @@ What comes from PhotoCraft, in short:
 
 - **Layers and masks:** pixel, group, type, shape, fill, adjustment and smart object layers, layer
   and vector masks, clipping masks, blend modes and Blend If, layer comps, artboards.
-- **Non-destructive editing:** 16 adjustment layers (Curves, Levels, Vibrance, Hue/Saturation,
-  Black & White, Channel Mixer, Gradient Map, Photo Filter, …), smart filters, layer styles (Drop
+- **Non-destructive editing:** 19 adjustment layers (Curves, Levels, Vibrance, Hue/Saturation,
+  Black & White, Channel Mixer, Gradient Map, Photo Filter, Color and Vibrance, Clarity and Dehaze,
+  Grain, …) with presets, smart filters, layer styles (Drop
   Shadow, Glows, Bevel & Emboss, Satin, Stroke, overlays) on any layer, type included.
 - **Selections:** marquees, lassos, Magic Wand, Quick Selection, Object Selection, Select Subject
   and Select and Mask, all on your machine.
@@ -89,12 +90,25 @@ What comes from PhotoCraft, in short:
   `pigment-cli`, a JSON control channel or an MCP server ([`docs/mcp.md`](docs/mcp.md),
   [`docs/control-protocol.md`](docs/control-protocol.md)).
 
-What Pigment adds: **generative AI** with your own OpenAI or Google Gemini account (Generative Fill
-and Expand, Generate Image, Remove and Generate Background, Sky Replacement, Describe Image and an
-Assistant that edits the document). It is optional, and nothing is sent until you set it up and
-run one of these features; see [Generative AI](#generative-ai) below. And it **opens the
-`.pigment` documents of Pigment 0.1 to 0.4**, every kind of layer
-([Pigment 0.4 and earlier](#pigment-04-and-earlier)).
+What Pigment adds:
+
+- **Generative AI** with your own OpenAI or Google Gemini account (Generative Fill and Expand,
+  Generate Image, Remove and Generate Background, Sky Replacement, Describe Image and an Assistant
+  that edits the document). It is optional, and nothing is sent until you set it up and run one of
+  these features; see [Generative AI](#generative-ai) below.
+- **It opens the `.pigment` documents of Pigment 0.1 to 0.4**, every kind of layer, and migrates
+  their presets ([Pigment 0.4 and earlier](#pigment-04-and-earlier)).
+- **The features Pigment 0.4 had beyond PhotoCraft** (new in 0.6): presets for every adjustment and
+  the Adjustments panel's presets, Auto Color Correction Options, on-image adjustment tools, Color
+  and Vibrance, Clarity and Dehaze and Grain adjustment layers, HDR Toning's methods; the Preset
+  Manager and Export/Import Presets for nine kinds of presets, Photoshop `.tpl` tool presets, noise
+  gradients; hyphenation, justification, the single-line and every-line composers, bulleted and
+  numbered lists, hanging punctuation and formatted paste in type; File Info's Rating, IPTC, Origin
+  and GPS tabs, AVIF opening, GIF in Export As and more lookup-table formats; the Info panel's
+  readout modes and deep values, Default Actions and Insert Conditional; Blur Gallery effects, Path
+  Blur on the image, a Lens Correction workspace and Shake Reduction; Focus Area's views and
+  options, Object Selection's lasso mode, pattern-filled shapes, the Adjustment Brush and scripted
+  pattern fills. [`docs/RELEASE-NOTES-0.6.0.md`](docs/RELEASE-NOTES-0.6.0.md) lists them all.
 
 PhotoCraft's own feature tour, with screenshots, is in its documentation under [`docs/`](docs) and
 [`book/`](book); read "PhotoCraft" there as "Pigment".
@@ -136,7 +150,7 @@ PhotoCraft's own feature tour, with screenshots, is in its documentation under [
 
 ## Generative AI
 
-Pigment 0.5 has the generative AI of Pigment 0.4, rebuilt for the new app. It is optional and uses
+Pigment has the generative AI of Pigment 0.4, rebuilt for the new app in 0.5. It is optional and uses
 **your own account** with OpenAI or Google Gemini; without one, Pigment works as before and sends
 nothing.
 
@@ -193,29 +207,31 @@ are kept, the Assistant's tools and limits, and a feature-by-feature comparison 
 
 Pigment 0.1 to 0.4 were a different program, an Electron app written in JavaScript, released up to
 [`pigment-v0.4.0`](https://github.com/Nihalpi1212/claude/releases/tag/pigment-v0.4.0). Pigment 0.5 is
-Pigment on PhotoCraft and replaces it: PhotoCraft already does far more of what Photoshop does.
+Pigment on PhotoCraft and replaces it: PhotoCraft already does far more of what Photoshop does,
+and Pigment 0.6 brings back the features 0.4 had that PhotoCraft lacked.
 
-- The two apps have different application ids and keep their settings apart; Pigment 0.5 reads
-  nothing of the old app's.
-- **Some of Pigment 0.4's features are not in 0.5 yet.** Pigment 0.4 was ahead of PhotoCraft on 93
-  Photoshop features. The 10 generative-AI ones are in 0.5.0; the other 83 (adjustment presets and
-  Auto options, Color and Vibrance, Clarity and Dehaze and Grain, paragraph typography such as
-  hyphenation, justification and lists, the Preset Manager, noise gradients, opening AVIF, GIF in
-  Export As, File Info's IPTC and GPS sections, and a few filter workspaces) are planned for 0.6.
-  The [parity page](docs/parity/README.md#the-93-entries-where-pigment-04-was-ahead) lists each one.
+- The two apps have different application ids and keep their settings apart; Pigment reads
+  nothing of the old app's on its own. **Edit › Presets › Migrate Presets** brings in its presets
+  from the old settings folder, and Export/Import Presets… reads a `.pigment-bundle` it exported.
+- **Pigment 0.4's features are back in 0.6.** Pigment 0.4 was ahead of PhotoCraft on 93 Photoshop
+  features. The 10 generative-AI ones came in 0.5.0; the other 83 came in 0.6.0, 71 of them
+  complete and 12 in part (five still short of what 0.4 had, such as five of the six Curve Display
+  Options and the font menu's sample text). The
+  [parity page](docs/parity/README.md#the-93-entries-where-pigment-04-was-ahead) lists each one
+  with what is left out.
 - **The generative AI is back, and you connect it again.** API keys and the ChatGPT sign-in of
   Pigment 0.4 are not carried over (they were sealed by the old app): enter them once more in
   Edit › AI Accounts…. What works differently from 0.4 is listed in
   [`docs/RELEASE-NOTES-0.5.0.md`](docs/RELEASE-NOTES-0.5.0.md).
-- **0.5 replaces 0.4 when you install it.** Your documents stay where they are, and 0.5 opens them
-  (below). On Windows and macOS Pigment 0.5 installs where 0.4 was (`%LOCALAPPDATA%\Programs\Pigment` or `C:\Program Files\Pigment`, and
+- **Pigment 0.5 and later replace 0.4 when you install them.** Your documents stay where they are,
+  and Pigment opens them (below). On Windows and macOS Pigment installs where 0.4 was (`%LOCALAPPDATA%\Programs\Pigment` or `C:\Program Files\Pigment`, and
   `Pigment.app` in Applications) and replaces it. On Windows, uninstall Pigment 0.4 first
   (Settings › Apps): the installer writes into its folder but leaves it in the list of installed
-  apps, and 0.4's uninstaller, run later, would delete Pigment 0.5 too. To keep 0.4, pick another
+  apps, and 0.4's uninstaller, run later, would delete the new Pigment too. To keep 0.4, pick another
   folder on the installer's folder page (Windows) or copy `Pigment.app` somewhere else first
   (macOS). On Linux
   the AppImages sit side by side.
-- **Your old `.pigment` documents open, every layer kind.** Pigment 0.5 saves `.pigment` files in
+- **Your old `.pigment` documents open, every layer kind.** Pigment saves `.pigment` files in
   PhotoCraft's native format and recognises a file saved by Pigment 0.1 to 0.4 by its content.
   - **Converted exactly:** the document (size, resolution, the Bitmap, Grayscale, Duotone, Indexed
     Color and RGB modes, 8, 16 and 32 bits per channel); pixel, group, adjustment, fill, shape, type
@@ -227,6 +243,9 @@ Pigment on PhotoCraft and replaces it: PhotoCraft already does far more of what 
     filters Pigment has (the blurs, sharpening, noise, Mosaic, Emboss, Find Edges, Maximum,
     Minimum, Offset, Twirl, Pinch, Spherize, Ripple, Polar Coordinates and the adjustments); colour
     labels and links, the selection, saved channels, guides, paths, the global light and File Info.
+    Since 0.6 also live: Color and Vibrance, Clarity and Dehaze and Grain layers; hyphenation,
+    justification, composers, lists, hanging punctuation and No Break in type; noise gradients;
+    smoothed polygons; Shake Reduction smart filters.
   - **Approximated** (converted, but drawn a little differently): adjustments and effects PhotoCraft
     computes as Photoshop does (Brightness/Contrast, Photo Filter, Color Balance, Vibrance,
     Selective Color, Exposure, the Curves spline, some shadows, glows and strokes); type, laid out
@@ -235,12 +254,10 @@ Pigment on PhotoCraft and replaces it: PhotoCraft already does far more of what 
     and smart filters (Pigment's own filters); CMYK and Lab documents, which open in RGB (0.4 kept
     RGB pixels for them), and Multichannel ones, in RGB with their inks as spot channels.
   - **Reported as not converted:** the notes shown after opening list, one line each, what has no
-    place in Pigment yet: Color and Vibrance, Clarity and Dehaze and Grain adjustment layers (their
-    settings are kept, they change nothing), smart filters Pigment does not have (Filter Gallery
-    effects, Glowing Edges, Oil Paint and others), type settings it does not have (lists, hanging
-    punctuation, justification spacing, hyphenation settings, tab stops, No Break), a stroke on a
-    pattern-filled shape, smart objects nested more than 8 deep, and anything missing from a
-    damaged file. The same list is kept in the document's import report when you save it.
+    place in Pigment yet: smart filters Pigment does not have (Filter Gallery effects, Glowing Edges,
+    Oil Paint and others) or does not convert yet (the Blur Gallery and Lens Correction), tab stops
+    in type, a stroke on a pattern-filled shape, smart objects nested more than 8 deep, and anything
+    missing from a damaged file. The same list is kept in the document's import report when you save it.
 
   The document keeps its file. **The first File › Save asks "Save in the new Pigment format?
   Pigment 0.4 will no longer be able to open this file."** Save writes the new format there, Save
@@ -255,7 +272,7 @@ Pigment on PhotoCraft and replaces it: PhotoCraft already does far more of what 
 
 Builds are on the [releases page](https://github.com/Nihalpi1212/claude/releases), under tags named
 `pigment-vX.Y.Z` (the repository holds other projects too; Pigment's releases are the ones named
-"Pigment"). `<ver>` below is the version number, for example `0.5.0`.
+"Pigment"). `<ver>` below is the version number, for example `0.6.0`.
 
 | Platform | Files |
 |---|---|
@@ -302,7 +319,7 @@ cargo run --release -p photocraft                          # the app (binary: pi
 cargo run --release -p photocraft -- image.psd
 cargo build --release -p photocraft-cli                    # the command-line tool (binary: pigment-cli)
 
-./target/release/pigment-cli --version                     # Pigment 0.5.0 (based on PhotoCraft 0.23.1+057297b)
+./target/release/pigment-cli --version                     # Pigment 0.6.0 (based on PhotoCraft 0.23.1+057297b)
 ./target/release/pigment-cli convert image.psd image.png   # headless export
 ./target/release/pigment-cli convert image.psd image.pigment
 ./target/release/pigment-cli mcp                           # MCP server on stdio
@@ -336,24 +353,25 @@ in Edit › AI Accounts….
 
 ## Status
 
-**Pigment 0.5.0 is an alpha.** It is PhotoCraft as of revision `abb30df` (0.23.1) with Pigment's
-generative AI and importer. Measured against 1,432 Photoshop features, about 907 are done, 304
-partial or approximate, 153 missing and 68 not feasible without Adobe's services; "done" means the
-feature is in the code, not that it is as fast or dependable as Photoshop's. Everyday photo editing
-and PSD work are close to usable, but a professional can't switch from Photoshop yet: PSD files
-Photoshop does not always accept, performance with large documents and an open bug backlog are the
-biggest gaps.
+**Pigment 0.6.0 is an alpha.** It is PhotoCraft as of revision `057297b` (0.23.1) with Pigment's
+generative AI, its importer and the features of Pigment 0.4 ported in 0.6. Measured against 1,432
+Photoshop features, about 975 are done, 271 partial or approximate, 118 missing and 68 not feasible
+without Adobe's services; "done" means the feature is in the code, not that it is as fast or
+dependable as Photoshop's. Everyday photo editing and PSD work are close to usable, but a
+professional can't switch from Photoshop yet: PSD files Photoshop does not always accept,
+performance with large documents and an open bug backlog are the biggest gaps.
 
-- [`docs/parity/README.md`](docs/parity/README.md): where Pigment 0.5.0 stands, area by area, and
-  the Pigment 0.4 features still to come.
-- [`docs/RELEASE-NOTES-0.5.0.md`](docs/RELEASE-NOTES-0.5.0.md): what is in 0.5.0, what differs from
-  Pigment 0.4, and the known issues.
+- [`docs/parity/README.md`](docs/parity/README.md): where Pigment 0.6.0 stands, area by area, each
+  Pigment 0.4 feature with its status, and what waits on the framework.
+- [`docs/RELEASE-NOTES-0.6.0.md`](docs/RELEASE-NOTES-0.6.0.md): what is new in 0.6.0, what changed
+  from 0.5.0, and the known issues ([0.5.0's notes](docs/RELEASE-NOTES-0.5.0.md) cover the
+  generative AI and the importer).
 - PhotoCraft's own measures: [`ROADMAP.md`](ROADMAP.md), [`docs/gaps.md`](docs/gaps.md) and
   [`docs/target-app-parity.md`](docs/target-app-parity.md).
 
-Upstream PhotoCraft has changed a great deal since `abb30df`; none of that is in the 0.5.0
-release. This tree has merged upstream's `057297b` (19 November 2026), whose interface is rebuilt on
-the craft framework, for the next release ([`docs/FORK.md`](docs/FORK.md#upstream-after-the-import)).
+Upstream PhotoCraft has changed a great deal since `057297b` (its `main` was at `cf0753a` on 29
+November); none of that is in 0.6.0. Merging it is planned as its own step after the release
+([`docs/FORK.md`](docs/FORK.md#upstream-after-the-import)).
 
 ## License and credits
 

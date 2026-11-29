@@ -2,7 +2,7 @@
 title: Get help with a problem
 description: How to report a Pigment bug so it can be fixed, and what to include.
 order: 30
-verified: 0.5.0
+verified: 0.6.0
 ---
 
 Open **Help › Report an Issue…**. It takes you to [Pigment's issue tracker](https://github.com/Nihalpi1212/claude/issues) on GitHub, where you can ask a question or report a bug.
@@ -17,6 +17,6 @@ Open **Help › Report an Issue…**. It takes you to [Pigment's issue tracker](
 
 ## Before you post
 
-Search the tracker for your problem first. If someone already reported it, add your details there instead of opening a new issue. For known problems, see the other pages in [Troubleshooting](index.md) and the known issues in the [release notes](../../RELEASE-NOTES-0.5.0.md#known-issues).
+Search the tracker for your problem first. If someone already reported it, add your details there instead of opening a new issue. For known problems, see the other pages in [Troubleshooting](index.md) and the known issues in the [release notes](../../RELEASE-NOTES-0.6.0.md#known-issues).
 
 Pigment is based on PhotoCraft. A problem in the editor itself may already be known upstream: you can search [PhotoCraft's issue tracker](https://github.com/storytold/photocraft/issues) too, but report Pigment problems in Pigment's.

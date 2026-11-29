@@ -1,8 +1,8 @@
 ---
 title: Open documents from Pigment 0.4 and earlier
-description: Pigment 0.5 opens the .pigment files of Pigment 0.1 to 0.4, says what it converted differently, and asks before saving over them.
+description: Pigment opens the .pigment files of Pigment 0.1 to 0.4, says what it converted differently, and asks before saving over them.
 order: 15
-verified: 0.5.0
+verified: 0.6.0
 ---
 
 Open a `.pigment` file from Pigment 0.1 to 0.4 with **File › Open…** as any other file: Pigment recognises it by its content and converts it, every kind of layer included. The first **File › Save** asks before it writes the new format over the old file.
@@ -17,10 +17,10 @@ Open a `.pigment` file from Pigment 0.1 to 0.4 with **File › Open…** as any 
 
 - The document: its size, resolution, image mode (Bitmap, Grayscale, Duotone, Indexed Color, RGB) and 8, 16 or 32 bits per channel.
 - Pixel layers and groups, adjustment, fill, shape, type and smart-object layers, with their opacity, fill opacity, blend mode, locks and clipping, their layer masks (with density and feather) and vector masks.
-- The settings of every adjustment and every layer style, and advanced blending (Blend If, knockout, channels).
-- Type, as type you can edit: its text, fonts, character settings (size, tracking, kerning, leading, scale, baseline shift, faux bold and italic, caps, superscript and subscript, underline, strikethrough, OpenType features) and paragraph settings (alignment, indents, spacing). Point type, paragraph boxes, type on a path and vertical type.
+- The settings of every adjustment and every layer style, and advanced blending (Blend If, knockout, channels). **Color and Vibrance**, **Clarity and Dehaze** and **Grain** layers, noise gradients and smoothed polygons open live.
+- Type, as type you can edit: its text, fonts, character settings (size, tracking, kerning, leading, scale, baseline shift, faux bold and italic, caps, superscript and subscript, underline, strikethrough, OpenType features, No Break, Fractional Widths) and paragraph settings (alignment, indents, spacing, hyphenation, justification, the composer, hanging punctuation, bulleted and numbered lists). Point type, paragraph boxes, type on a path and vertical type.
 - Smart objects, with what they hold (a document or an image) and where they are placed. Copies of one smart object stay copies: editing the contents of one changes them all.
-- The smart filters Pigment has: the blurs, Sharpen and Unsharp Mask, Smart Sharpen, High Pass, the noise filters, Mosaic, Fragment, Facet, Emboss, Find Edges, Solarize, Maximum, Minimum, Offset, Twirl, Pinch, Spherize, Ripple, Polar Coordinates, and the adjustments used as smart filters.
+- The smart filters Pigment has: the blurs, Sharpen and Unsharp Mask, Smart Sharpen, High Pass, the noise filters, Mosaic, Fragment, Facet, Emboss, Find Edges, Solarize, Maximum, Minimum, Offset, Twirl, Pinch, Spherize, Ripple, Polar Coordinates, Shake Reduction, and the adjustments used as smart filters.
 - Colour labels and linked layers, the selection, saved channels, guides, paths, the global light and **File › File Info…**.
 
 ## What is approximated
@@ -36,10 +36,9 @@ These come over with their settings but look a little different:
 
 The notes after opening list these, so you know where to look:
 
-- **Color and Vibrance**, **Clarity and Dehaze** and **Grain** adjustment layers keep their settings but change nothing yet.
-- Smart filters Pigment does not have (Filter Gallery effects, Glowing Edges, Oil Paint and others) are left out; the smart object and its other filters stay.
-- Type settings Pigment does not have: bulleted and numbered lists, hanging punctuation, justification spacing, hyphenation settings, tab stops, **No Break**.
-- A stroke on a shape filled with a pattern.
+- Smart filters Pigment does not have (Filter Gallery effects, Glowing Edges, Oil Paint and others) or does not convert yet (the Blur Gallery's and Lens Correction) are left out; the smart object and its other filters stay.
+- Tab stops in type.
+- A stroke on a shape filled with a pattern: the shape opens as a pattern fill layer with a vector mask.
 - Smart objects nested more than 8 deep, and anything missing from a damaged file.
 
 ## Save in the new format
@@ -54,9 +53,11 @@ When parts of the document were left out as it opened (the notes list them), sav
 
 Tick **Don't show again** and choose **Save** to stop the question (with **Save As…** the question comes back next time). After the first save the file is in the new format and **File › Save** does not ask again. A Save step of an action you play, a script and an AI agent save without asking. Keep a copy of the old file if you still use Pigment 0.4.
 
-## Pigment 0.4 features not in 0.5 yet
+## Your Pigment 0.4 presets and features
 
-Pigment 0.5 is a new app built on PhotoCraft, and some things Pigment 0.4 could do are not in it yet: adjustment presets and the Auto options of Levels and Curves, the Color and Vibrance, Clarity and Dehaze and Grain adjustments, paragraph typography (hyphenation, justification, composers, lists, hanging punctuation), the Preset Manager for every kind, noise gradients, opening AVIF, GIF in Export As, the IPTC and GPS sections of File Info, and a few filter workspaces. They are planned for 0.6. The [parity page](../../parity/README.md#the-93-entries-where-pigment-04-was-ahead) lists every one. The generative AI of Pigment 0.4 is in 0.5: see [Use generative AI](use-generative-ai.md).
+Pigment does not read Pigment 0.4's presets on its own: **Edit › Presets › Migrate Presets** brings them in. See [Manage, share and bring back presets](manage-presets.md#bring-back-your-pigment-04-presets).
+
+The features Pigment 0.4 had beyond PhotoCraft are in Pigment 0.6: adjustment presets and Auto options, the newer adjustments, paragraph typography, the Preset Manager, noise gradients, AVIF, File Info's IPTC and GPS tabs, the filter workspaces and the rest. A few are still not quite as they were in 0.4, such as five of the six Curve Display Options and the font menu's sample text. The [parity page](../../parity/README.md#the-93-entries-where-pigment-04-was-ahead) lists every one with what is left out. The generative AI of Pigment 0.4 is in Pigment too: see [Use generative AI](use-generative-ai.md).
 
 ## If the file does not open
 
