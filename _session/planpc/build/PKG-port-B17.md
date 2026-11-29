@@ -5,13 +5,15 @@ REBASE-BR2 "B17" (which wins). Group BR2's fourth package (the spec's order: B14
 
 ## Commits (pushed to `claude/pigment-photocraft`)
 
-COMMITS
+- `2dd0848c`: Pigment Adjustment Brush and brush leash (B17), engine, io, interface and docs (FORK.md,
+  `docs/parity/README.md`, `docs/scorecard.md`, README's tool list). One commit: the engine's default toolbar and
+  shell tool table must change with the interface's `Tool::ALL`, or the toolbar tests fail in between.
 
 I did not wait for CI on the last push.
 
 ## CI at the start
 
-At about 13:05 UTC Nov 29 the newest finished run, on `a6d38978` (B16's interface), was **green**; the run on
+At about 13:00 UTC Nov 29 the newest finished run, on `a6d38978` (B16's interface), was **green**; the run on
 `aa2c716e` (B15's engine) then finished green too, and the run on `d7a7d6b0` was in progress. Nothing was red, so
 there was no fix first.
 
@@ -110,15 +112,70 @@ there was no fix first.
 
 ## Hooks into upstream files (all in FORK.md, "The Adjustment Brush tool; Preferences › Cursors › Brush Leash")
 
-HOOKS
+- `ui-egui/src/state/tool.rs`: the variant, `ALL` (70), `label`, `is_brushlike`, `key`.
+- `ui-egui/src/panels/tool_commands.rs`: the `ToolCommand` variant and two mapping arms. `panels/toolbar.rs`: the Brush slot.
+- `ui-egui/src/icon_data.rs`: the icon row. `ATTRIBUTION.md`: its row.
+- `ui-egui/src/state/tool_options.rs`: two fields at the end of `ToolOptions` and `Default`. `tools/tool_reset.rs`: the `reset!` arm.
+- `ui-egui/src/tools.rs`, `lib.rs`: the two modules and re-exports; the `PhotocraftApp::adjustment_brush` field (`app.rs` default).
+- `ui-egui/src/canvas/strokes.rs`: one line in `stroke_params`; the tool in `strokes_live`; in `finish`'s commit arm, and the `after_stroke` line.
+- `ui-egui/src/canvas/paint_tool.rs`: `before_stroke` in `begin`; `cancel` in `drop_stroke`.
+- `ui-egui/src/canvas/tools/mod.rs`: the `preflight` line first in `Preflight::refused`.
+- `ui-egui/src/tools/retouch_ui/bar.rs`: the bar arm.
+- `ui-egui/src/tools/brush_feedback.rs`: `show_smoothing_string` calls `brush_leash::show` (the framework import moved).
+- `ui-egui/src/prefs/prefs_ui/fields.rs`: two `label_override` rows.
+- `engine/src/prefs.rs`: two `Cursors` fields and their defaults; `AdjustmentBrush` in `DEFAULT_TOOLBAR`.
+- `engine/src/prefs/validate.rs`: `brushLeashColor` in `is_color`. `engine/src/shell_commands.rs`: the `TOOLS` row.
+- `io/src/tpl_map.rs`: the class, the JS tool, `PAINTING`, the `kind`/`mode` arm and `js_kind`.
+- Tests and docs changed for the new tool: `io/src/tpl_map/tests.rs`, `engine/src/presets/tools/tpl/tests.rs`,
+  `engine/tests/it/migrate_pigment_04.rs` (tools 3 -> 4, 22 -> 23, checked against `tool-presets.json`: four presets),
+  `engine/src/prefs/tests.rs`, `ui-egui/src/panels/preset_panels/tool_presets_menu/tests.rs`,
+  `ui-egui/src/dialogs/migrate_presets_ui/tests.rs` (22 -> 23), `ui-egui/src/state.rs` (`Tool::ALL.len()` 70),
+  `ui-egui/src/prefs/prefs_ui/shortcut_capture_tests.rs` (B's holders), `README.md` (70 tools, the list).
 
 ## Tests
 
-TESTS
+- interface, `tools::adjustment_brush::tests` (10), through the canvas tool host:
+  - the first stroke makes one Brightness/Contrast layer whose mask is white along the stroke and black elsewhere, in
+    one new History state labelled "New Brightness/Contrast Layer"; the pixel swatches stay; Properties shows; one
+    undo removes the layer and one redo brings back layer and stroke;
+  - a second stroke paints the same mask in its own state, changes no swatch, does not reopen Properties, and undoes alone;
+  - ⌥ with no layer is refused (status, nothing made); ⌥ across a painted band paints black; the bar's Subtract too;
+  - another kind makes another layer (and back again a third); an unknown kind reads as the default;
+  - a selection limits the paint and stays, and undo removes the layer;
+  - a hidden layer below does not refuse the first stroke;
+  - options defaults, old stored options, the round trip, the registry's kinds and labels;
+  - the tool's key, group and names; the options bar's Adjustment, Opacity, Flow and Subtract; Reset Tool.
+- interface, `tools::brush_leash::tests` (2): the look from the preferences; on the canvas, during a smoothed Brush
+  drag the leash is drawn in `#4080ff` by default, in a set colour, and not at all when off.
+- interface, `tool_presets_menu::tests::replace_asks_first_then_takes_the_files_presets`: the JS file's Adjust Brush
+  preset loads and selecting it picks the tool.
+- io, `tpl_map::tests`: the JS file reads 8 presets with and without `pigmentData`; the new
+  `the_javascript_adjustment_brush_options_map` (kind, mode, size, unknown mode skipped, the class).
+- engine: `prefs::tests::brush_leash_preferences_validate_and_round_trip` (defaults, `is_color`, accepts `#rrggbb`,
+  rejects five others and a non-bool, round trip through the saved JSON, old saved prefs, reset);
+  `presets::tools::tpl::tests` (8 presets), `it migrate_pigment_04` (tools 4, 23, no Adjust Brush skipped);
+  `it prefs_usage` (the new preferences are read).
+- Runs (all with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_STRIP=symbols`,
+  `TMPDIR=/dev/shm/pt`, CI's `CRAFT_I18N_DIR` and `CRAFT_FONTS_DIR`):
+  - engine and io nextest `--lib --bins --tests --features photocraft-io/heif`: 6611 run, 6610 passed, 1 failed:
+    `legacy_pigment_render::tests::cancelling_the_open_stops_the_smart_filters`, the container-only timing failure
+    every BR1 and BR2 package recorded (CI passes it).
+  - interface, whole suite (`nextest --profile ci -j 3 --lib --bins --tests --features photocraft-io/heif`): 3961
+    run, 3956 passed, 5 failed: `state::tests::tool_names_parse` and `readme_tool_list_matches_tool_all` (69 -> 70)
+    and three `migrate_presets_ui` tests (22 -> 23), all counts this package changes. Fixed; those tests plus the
+    package's and the tool preset menu's: 23 of 23. Earlier filtered runs (toolbar, shortcuts, tool presets, paint
+    tool, strokes, live frame, brush panel, options bar, alt-click, prefs UI): 296, all passing after the fixes.
+  - Panic hunt (`--test panic_hunt -- --ignored`): passed. No engine command changed (preferences and the shell tool
+    table only); run anyway.
 
 ## Checks
 
-CHECKS
+- `cargo fmt --all -- --check`: clean.
+- clippy `-D warnings` on engine, io and the interface, `--lib --bins --tests --features photocraft-io/heif`: clean.
+- `python3 scripts/pigment-rebrand.py --check`: clean.
+- `cargo xtask scorecard --check`: stale at first (two new preferences, 204 -> 206 settings, 10 unread as before);
+  regenerated with `cargo xtask scorecard`, then up to date. `cargo test -p xtask`: 13 + 95 passed.
+- Not run: xtask layers and panel-commands (no crate or panel command added).
 
 ## For the project's owner (craft-libs request, optional)
 
