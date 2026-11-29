@@ -2107,11 +2107,13 @@ leash) is always the framework's `StraightLinePreview` in the theme's overlay co
 | `crates/ui-egui/src/tools/retouch_ui/bar.rs` | the `Tool::AdjustmentBrush` arm (`adjustment_brush::bar`) |
 | `crates/ui-egui/src/tools/brush_feedback.rs` | `show_smoothing_string` hands the line to `brush_leash::show` (the framework's import moved there) |
 | `crates/ui-egui/src/prefs/prefs_ui/fields.rs` | the two `label_override` rows |
-| `crates/engine/src/prefs.rs` | `show_brush_leash` and `brush_leash_color` at the end of `Cursors` and its `Default` |
+| `crates/engine/src/prefs.rs` | `show_brush_leash` and `brush_leash_color` at the end of `Cursors` and its `Default`; `AdjustmentBrush` in `DEFAULT_TOOLBAR`'s Brush group |
+| `crates/engine/src/shell_commands.rs` | the `tools.select.adjustmentBrush` row of `TOOLS` (shortcuts, toolbar names) |
 | `crates/engine/src/prefs/validate.rs` | `brushLeashColor` among `is_color`'s leaves |
 | `crates/engine/src/prefs/tests.rs` | `brush_leash_preferences_validate_and_round_trip` |
 | `crates/io/src/tpl_map.rs` | the `adjustmentBrush` class, the `adjustment-brush` JavaScript tool, `adjustmentBrush` among `PAINTING`, its `kind`/`mode` arm in `common_from_js` and `js_kind` |
-| `crates/io/src/tpl_map/tests.rs`, `crates/engine/src/presets/tools/tpl/tests.rs`, `crates/engine/tests/it/migrate_pigment_04.rs` | the JavaScript fixtures' Adjust Brush preset now loads (8 presets, tools 4, 23 migrated) |
+| `crates/io/src/tpl_map/tests.rs`, `crates/engine/src/presets/tools/tpl/tests.rs`, `crates/engine/tests/it/migrate_pigment_04.rs`, `crates/ui-egui/src/panels/preset_panels/tool_presets_menu/tests.rs`, `crates/ui-egui/src/dialogs/migrate_presets_ui/tests.rs` | the JavaScript fixtures' Adjust Brush preset now loads (8 presets, tools 4, 23 migrated) |
+| `crates/ui-egui/src/state.rs` (test), `crates/ui-egui/src/prefs/prefs_ui/shortcut_capture_tests.rs`, `README.md` | `Tool::ALL` is 70; the B key's holders; the README's tool count and list |
 
 **For the project's owner (craft-libs request, optional):** a per-instance colour on `StraightLinePreview`
 (`CL/ui-canvas/src/canvas_controls/line_preview.rs`), e.g. `.color(Color32)` taking the place of the overlay
