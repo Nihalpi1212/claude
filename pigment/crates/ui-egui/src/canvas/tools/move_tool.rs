@@ -276,8 +276,9 @@ fn follow(run: &mut Run, app: &mut PhotocraftApp, pointer: &ToolPointer, cx: &mu
     }
     let mut delta = gesture.value().delta;
     if let Some(b) = run.box_rect {
+        let moved = kurbo::Rect::new(b[0] + delta.x, b[1] + delta.y, b[2] + delta.x, b[3] + delta.y);
         // Pigment: smart guide spacing (`cx.snap_rect` unless an equal-spacing position is closer).
-        delta += crate::canvas::snap_spacing::snap_rect(app, cx, kurbo::Rect::new(b[0] + delta.x, b[1] + delta.y, b[2] + delta.x, b[3] + delta.y), pointer.mods, &space.view);
+        delta += crate::canvas::snap_spacing::snap_rect(app, cx, moved, pointer.mods, &space.view);
     }
     if run.kind == Kind::Layers {
         // PLAN: assumed `move_mods::moved(app, screen_len)` (tools-w65) duplicates once past its threshold.

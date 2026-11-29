@@ -1,7 +1,7 @@
 //! Pigment: smart guide spacing (PORTS-B B9).
 
 use super::*;
-use crate::canvas::{ToolEvent, tool_event, tool_event_response};
+use crate::canvas::{ToolEvent, tool_event};
 use crate::state::Tool;
 use serde_json::json;
 
@@ -90,7 +90,7 @@ fn drag(app: &mut PhotocraftApp, by: [f64; 2]) -> Option<(Vec<SmartLine>, Vec<Me
     let m = egui::Modifiers::NONE;
     let (x, y) = (315.0 + by[0], 60.0 + by[1]);
     tool_event(app, ToolEvent::Down { x: 315.0, y: 60.0, pressure: 1.0 }, m);
-    tool_event_response(app, ToolEvent::Move { x, y, pressure: 1.0 }, m);
+    tool_event(app, ToolEvent::Move { x, y, pressure: 1.0 }, m);
     let overlay = overlay(app, Mods::default());
     tool_event(app, ToolEvent::Up { x, y }, m);
     overlay
@@ -125,15 +125,16 @@ fn no_spacing_marks_labels_or_snap_with_smart_guides_or_extras_off() {
         app.ui.view.show.smart_guides = !extras;
         let overlay = drag(&mut app, [-123.0, 160.0]);
         assert!(overlay.is_none(), "extras {extras}");
-        assert_ne!(mover_x0(&app), 180, "extras {extras}: no spacing snap");
+        assert_eq!(mover_x0(&app), 170, "extras {extras}: the alignment snap only");
     }
-    // Snap To Layers off: no spacing snap and no marks, the distances still show.
+    // Snap To Layers off: no spacing snap and no marks (the right edge snaps to the canvas centre, a document bound),
+    // the distances still show.
     let mut app = app_with_row();
     app.ui.view.snap_to.layers = false;
     let overlay = drag(&mut app, [-123.0, 160.0]);
-    assert_eq!(mover_x0(&app), 177);
+    assert_eq!(mover_x0(&app), 170);
     assert!(!labels(&overlay).iter().any(|s| s == "40 px"), "{:?}", labels(&overlay));
-    assert!(labels(&overlay).contains(&"37 px".to_string()), "to the nearest layer, 140..177: {:?}", labels(&overlay));
+    assert!(labels(&overlay).contains(&"30 px".to_string()), "to the nearest layer, 140..170: {:?}", labels(&overlay));
 }
 
 #[test]

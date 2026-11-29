@@ -63,7 +63,7 @@ struct Target {
 fn other(axis: Axis) -> Axis {
     match axis {
         Axis::X => Axis::Y,
-        Axis::Y => Axis::X,
+        _ => Axis::X,
     }
 }
 
@@ -71,7 +71,7 @@ fn other(axis: Axis) -> Axis {
 fn span(b: &[f64; 4], axis: Axis) -> (f64, f64) {
     match axis {
         Axis::X => (b[0], b[2]),
-        Axis::Y => (b[1], b[3]),
+        _ => (b[1], b[3]),
     }
 }
 
@@ -103,11 +103,8 @@ fn overlaps(a: &[f64; 4], b: &[f64; 4], axis: Axis) -> bool {
 /// spanning the row (an artboard, a full-canvas layer) does not hide the pairs beside it.
 fn targets(r: &[f64; 4], boxes: &[[f64; 4]], along: Axis) -> Vec<Target> {
     let across = other(along);
-    let mut row: Vec<[f64; 4]> = boxes
-        .iter()
-        .filter(|b| b.iter().all(|v| v.is_finite()) && overlaps(b, r, across) && span(b, along).1 > span(b, along).0)
-        .copied()
-        .collect();
+    let mut row: Vec<[f64; 4]> =
+        boxes.iter().filter(|b| b.iter().all(|v| v.is_finite()) && overlaps(b, r, across) && span(b, along).1 > span(b, along).0).copied().collect();
     row.sort_by(|a, b| span(a, along).0.total_cmp(&span(b, along).0));
     let (r0, r1) = span(r, along);
     let w = r1 - r0;
@@ -215,7 +212,7 @@ pub(crate) fn snap_rect(app: &mut PhotocraftApp, cx: &mut ToolContext<'_>, rect:
     }
     let boxes = boxes(app, idx);
     let r = rect4(rect);
-    let (sx, sy) = (best(&r, &boxes, Axis::X, tol), best(&r, &boxes, Axis::Y, tol));
+    let (sx, sy, _) = spacing(r, &boxes, tol);
     if sx.is_none() && sy.is_none() {
         return cx.snap_rect(rect);
     }
@@ -258,7 +255,7 @@ fn nearest(moved: Rect, boxes: &[[f64; 4]], canvas: Rect, along: Axis, label: &d
     // A distance along x runs horizontally; its extension is vertical.
     let runs = |a: Point, b: Point| match along {
         Axis::X => (a.y - b.y).abs() < 1e-9 && (a.x - b.x).abs() > 0.0,
-        Axis::Y => (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() > 0.0,
+        _ => (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() > 0.0,
     };
     let lines = lines.into_iter().filter(|l| !runs(l.a, l.b)).collect();
     let measures = measures.into_iter().filter(|d| runs(d.a, d.b)).collect();
@@ -302,7 +299,7 @@ pub(crate) fn overlay(app: &mut PhotocraftApp, mods: Mods) -> Option<(Vec<SmartL
         for m in marks {
             let point = |s: f64| match m.along {
                 Axis::X => Point::new(s, m.at),
-                Axis::Y => Point::new(m.at, s),
+                _ => Point::new(m.at, s),
             };
             measures.push(Measure::new(point(m.gap.0), point(m.gap.1)).labelled(label(m.gap.1 - m.gap.0, m.along)));
         }
