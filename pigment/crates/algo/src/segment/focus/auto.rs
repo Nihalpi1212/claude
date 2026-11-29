@@ -94,3 +94,6 @@ pub(super) fn threshold_for(s: &[f32], threshold: Threshold) -> (f32, f32) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
