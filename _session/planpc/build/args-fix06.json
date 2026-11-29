@@ -1,0 +1,26 @@
+{
+ "steps": [
+  "fix"
+ ],
+ "base": "01516e22",
+ "areas": [
+  "select",
+  "type",
+  "presets",
+  "adjust",
+  "formats",
+  "filters",
+  "cross",
+  "release"
+ ],
+ "notes": {
+  "fix-select": "BR2-H1 here and the cross area's X-1 are the same defect (shape_split re-rasterises pattern paints through photocraft_vector::render_shape, which draws them transparent): fix it once, here, so that both the split fill and the split stroke keep their patterns; the cross fixer will find it done in your FIX06-select.md. docs/RELEASE-NOTES-0.6.0.md (written by the docs step, commit b0706340) lists known issues: when a fix of yours closes one of them (pattern shapes drawn transparent), correct or remove that line in the same commit.",
+  "fix-type": "BT-1 is the known defect the BT review left open (the composer's greedy fallback breaking a hyphenatable word mid-letter with no hyphen): it must be fixed for 0.6.0. docs/RELEASE-NOTES-0.6.0.md lists it under known issues: remove that line in the fix's commit.",
+  "fix-presets": "docs/RELEASE-NOTES-0.6.0.md lists known issues: when a fix of yours closes one of them, correct or remove that line in the same commit.",
+  "fix-adjust": "A-H2 is a security finding (a preset's file key makes the app read any path, and on Windows a UNC path sends the user's NTLM credentials to the named host): take the safer fix, refuse such a preset rather than read it, and add the automation guard for nested params.file. docs/RELEASE-NOTES-0.6.0.md lists known issues: when a fix of yours closes one of them, correct or remove that line in the same commit.",
+  "fix-formats": "FU-2 (Linux recent documents and GNOME's privacy switch) must be fixed for 0.6.0, and the symlinked recently-used.xbel written through, not replaced: read the setting without adding a hard dependency on GSettings or GTK, and with the switch off add nothing. FU-1 is a panic on opening a file: fix it and look for the same slicing pattern in the rest of iptc_iim and info_more. docs/RELEASE-NOTES-0.6.0.md lists the privacy item under known issues: remove that line in the fix's commit.",
+  "fix-filters": "docs/RELEASE-NOTES-0.6.0.md lists known issues: when a fix of yours closes one of them, correct or remove that line in the same commit.",
+  "fix-cross": "X-1 is the same defect as the select area's BR2-H1: read FIX06-select.md first and skip it if it is fixed there (check the split stroke too). docs/RELEASE-NOTES-0.6.0.md lists known issues: when a fix of yours closes one of them, correct or remove that line in the same commit.",
+  "fix-release": "REL6-1 must be fixed for 0.6.0: every package (the Windows MSI and portable zip, the macOS dmg and the CLI zip, the Linux AppImage, .deb and .tar.gz) must carry the licence notices of the SCOWL dictionaries and affix files that B8 embeds, wherever the packages already carry third-party notices; check that the release workflow's packaging steps pick them up (read the workflow; do not dispatch it). REL6-2: a tag publish without its notes file should stop with an error, not publish a release with no notes. Do not run the release workflow or create any tag or release. FORK.md's line on upstream says 17,282 commits for cf0753a: those are the commits since 057297b (git rev-list --count 057297b..cf0753a in /home/user/storytold/photocraft); make the line say so if it doesn't. docs/RELEASE-NOTES-0.6.0.md lists known issues: when a fix of yours closes one of them, correct or remove that line in the same commit."
+ }
+}
