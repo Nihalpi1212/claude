@@ -779,6 +779,8 @@ pub(crate) mod image_processor_ui;
 pub mod jpeg_options_ui;
 pub mod layer_picker;
 pub(crate) mod path_blur_ui;
+// Pigment: Shake Reduction (B13)
+pub(crate) mod shake_ui;
 // Pigment: File Info's tabs (F1)
 pub(crate) mod file_info_ui;
 pub mod layer_style;

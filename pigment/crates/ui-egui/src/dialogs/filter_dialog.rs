@@ -103,6 +103,7 @@ const FULL_RESOLUTION_PREVIEW: &[&str] = &[
     "filter.sharpen.sharpen",
     "filter.sharpen.sharpenMore",
     "filter.sharpen.sharpenEdges",
+    "filter.sharpen.shakeReduction", // Pigment: Shake Reduction (B13)
     "filter.stylize.findEdges",
     "filter.stylize.emboss",
     "filter.noise.despeckle",
