@@ -234,3 +234,65 @@ fn explicit_and_soft_hyphens_are_breaks_and_only_soft_ones_draw() {
     assert_eq!(got.len(), 2);
     assert!(got[0].ends_with('-'), "{got:?}");
 }
+
+/// Fixed-advance units for `text`, `\n` a forced line break, with no opportunities.
+fn newline_units(text: &str) -> Vec<Unit> {
+    text.char_indices()
+        .map(|(i, ch)| {
+            let kind = if ch == '\n' { UnitKind::Newline } else { UnitKind::Box };
+            Unit { range: i..i + 1, width: if ch == '\n' { 0.0 } else { 10.0 }, kind, before: Before::None, hang: 0.0 }
+        })
+        .collect()
+}
+
+#[test]
+fn single_line_keeps_the_empty_lines_of_forced_breaks_as_every_line_does() {
+    // BT-2: two forced breaks in a row make an empty line, and one at the end an empty last line.
+    for (text, want) in [("ab\n\ncd", vec![3, 4, 6]), ("ab\n", vec![3, 3]), ("ab\n\n", vec![3, 4, 4]), ("\nab", vec![1, 3])] {
+        let us = newline_units(text);
+        for every in [true, false] {
+            let got: Vec<usize> = compose_units(&us, &setting(every, false), &|_| 100.0, 0).iter().map(|b| b.next).collect();
+            assert_eq!(got, want, "{text:?} every_line {every}");
+        }
+    }
+}
+
+#[test]
+fn a_composer_fallback_breaks_greedily_at_whole_words() {
+    // BT-1: when parley's lines disagree with the composer's, the paragraph is broken by parley's
+    // greedy breaker on a layout whose hyphenated words no longer break at any letter.
+    use std::ops::Range;
+
+    use photocraft_doc::TextLayer;
+    use photocraft_doc::text::{CharStyle, Composer, ParagraphRun, ParagraphStyle, TextRun, TextShape};
+    let text = "Characteristically, internationalization and standardization demand extraordinarily comprehensive considerations \
+of typography, arrangement and legibility, and the hyphenation of uncharacteristically long words.";
+    let style = CharStyle { font_family: "Inter".into(), size_pt: 12.0, ..Default::default() };
+    let mut e = crate::TextEngine::new();
+    for composer in [Composer::SingleLine, Composer::EveryLine] {
+        let ps = ParagraphStyle { composer, hyphenate: true, ..Default::default() };
+        let t = TextLayer {
+            text: text.into(),
+            font_family: "Inter".into(),
+            size_pt: 12.0,
+            shape: TextShape::Box { x: 0.0, y: 0.0, width: 170.0, height: 5000.0 },
+            runs: vec![TextRun { len: text.len(), style: style.clone() }],
+            paragraphs: vec![ParagraphRun { len: text.len(), style: ps }],
+            ..Default::default()
+        };
+        let composed = e.layout(&t, 72.0);
+        assert!(composed.glyph_ranges.iter().any(Range::is_empty), "{composer:?} composes with a hyphen here");
+        super::FORCE_FALLBACK.with(|f| f.set(true));
+        let l = e.layout(&t, 72.0);
+        super::FORCE_FALLBACK.with(|f| f.set(false));
+        let shown: Vec<&str> = l.lines.iter().map(|li| &text[li.range.clone()]).collect();
+        assert!(l.lines.len() > 3, "{shown:?}");
+        for li in &l.lines {
+            let before = text[..li.range.end].chars().next_back();
+            let after = text[li.range.end..].chars().next();
+            assert!(!(before.is_some_and(char::is_alphabetic) && after.is_some_and(char::is_alphabetic)), "{composer:?}: a line ends inside a word: {shown:?}");
+            assert!(li.x1 <= 170.5, "{li:?}");
+        }
+        assert!(!l.glyph_ranges.iter().any(Range::is_empty), "{composer:?}: greedy lines draw no hyphen: {shown:?}");
+    }
+}

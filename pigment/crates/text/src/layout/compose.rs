@@ -23,7 +23,9 @@
 //!    `LineInfo.range` stay in layer offsets with no offset map.
 //!
 //! If parley's lines do not start where the composer's do (an opportunity only one of the two
-//! breakers sees), the paragraph is broken by parley's greedy breaker instead.
+//! breakers sees), the paragraph is broken by parley's greedy breaker instead, shaped again
+//! without the hyphenated words' `BreakAll` (BT-1: greedy lines end at whole words, and no hyphen
+//! is drawn at an automatic hyphenation point).
 //!
 //! `craft::text::composer` (a glyph-level Every-line composer) is not used: it has its own costs
 //! and no tiers, hanging punctuation or Hyphen Limit, which B4 and the Hyphenation dialog need.
@@ -60,6 +62,12 @@ const TOLERANCE: f64 = 1.259_921_049_894_873;
 const EMERGENCY_TOLERANCE: f64 = 1.0e6;
 /// Ragged lines are rated against a stretch of six spaces (JS `ragStretch`).
 const RAG_SPACES: f64 = 6.0;
+
+#[cfg(test)]
+thread_local! {
+    /// Tests: every composed paragraph on this thread falls back to parley's greedy breaker.
+    pub(super) static FORCE_FALLBACK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
 
 /// What a line may end with right before a unit.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -406,7 +414,8 @@ fn single_line(it: &[Item], width: &dyn Fn(usize) -> f64, s: &Setting, p: &Param
     loop {
         let l = width(line);
         let (mut best, mut over) = (None, None);
-        let mut k = start + 1;
+        // A line that starts on a forced break ends there, empty (BT-2: as craft's greedy).
+        let mut k = if forced(start) { start } else { start + 1 };
         while k <= len {
             if k == len {
                 if fits(start, len, l) {
@@ -453,6 +462,11 @@ fn single_line(it: &[Item], width: &dyn Fn(usize) -> f64, s: &Setting, p: &Param
         let next = if b >= len { len } else { next_start(b) };
         out.push((b, next));
         run = if hyph(b) { run + 1 } else { 0 };
+        if b < len && forced(b) && next >= len {
+            // A forced break at the paragraph's end leaves an empty last line, as parley sets it.
+            out.push((len, len));
+            break;
+        }
         if b >= len || next >= len {
             break;
         }
@@ -647,7 +661,11 @@ impl Para<'_> {
 
     /// Sets the words that hold hyphenation points `WordBreak::BreakAll`, so parley may end a line
     /// inside them (where the composer chose a hyphenation point).
+    /// Not once the composer fell back to parley's greedy breaker (BT-1).
     pub(super) fn push_hyphen_words(&self, b: &mut parley::RangedBuilder<'_, RunBrush>) {
+        if self.composer_fell_back.get() {
+            return;
+        }
         for w in &self.hyphens().words {
             b.push(StyleProperty::WordBreak(parley::WordBreak::BreakAll), w.clone());
         }
@@ -689,10 +707,10 @@ impl Para<'_> {
         out
     }
 
-    /// Breaks `layout` with this paragraph's composer; false when it doesn't compose (parley's
-    /// greedy breaker then breaks it).
+    /// Breaks `layout` with this paragraph's composer; false when it doesn't compose, or once it
+    /// fell back (parley's greedy breaker then breaks it).
     pub(super) fn compose_lines(&self, layout: &mut Layout<RunBrush>) -> bool {
-        if !self.composes() {
+        if !self.composes() || self.composer_fell_back.get() {
             return false;
         }
         let Some(avail) = self.avail else { return false };
@@ -765,8 +783,15 @@ impl Para<'_> {
         }
         let want: Vec<usize> = starts[..lines.len()].iter().map(|&u| raw.get(u).map_or(text.len(), |r| r.range.start)).collect();
         let got: Vec<usize> = layout.lines().map(|l| l.text_range().start).collect();
-        if want != got {
-            // An opportunity only one of the two breakers sees: parley's greedy lines.
+        #[cfg(test)]
+        let forced = FORCE_FALLBACK.with(std::cell::Cell::get);
+        #[cfg(not(test))]
+        let forced = false;
+        if want != got || forced {
+            // An opportunity only one of the two breakers sees: parley's greedy lines. This layout
+            // lets hyphenated words break at any letter, so `break_paragraph` shapes the paragraph
+            // again without that and breaks it greedily (BT-1); these lines stand until then.
+            self.composer_fell_back.set(true);
             layout.break_all_lines(Some(full));
         }
         true
@@ -780,7 +805,8 @@ impl Para<'_> {
         }
         let end = line.text_range().end;
         let soft = self.para_text().get(..end).is_some_and(|t| t.ends_with('\u{AD}'));
-        if !soft && self.hyphens().points.binary_search(&end).is_err() {
+        // Greedy lines (the composer fell back, BT-1) take a hyphen only at a soft hyphen.
+        if !soft && (self.composer_fell_back.get() || self.hyphens().points.binary_search(&end).is_err()) {
             return 0.0;
         }
         let b = self.map_offset(end);

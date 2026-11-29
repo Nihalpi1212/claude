@@ -213,6 +213,8 @@ pub(super) struct Para<'a> {
     pub(super) hyphens: std::cell::OnceCell<super::compose::Hyphens>,
     /// Pigment (B4): how composed lines are set (`justify`).
     pub(super) line_set: Cell<super::justify::LineSet>,
+    /// Pigment (BT-1): the composer fell back to parley's greedy breaker (`compose`).
+    pub(super) composer_fell_back: Cell<bool>,
 }
 
 impl<'a> Para<'a> {
@@ -262,6 +264,7 @@ impl<'a> Para<'a> {
             area_budget: Cell::new(MAX_AREA_PASSES),
             hyphens: Default::default(),  // Pigment (B3)
             line_set: Default::default(), // Pigment (B4)
+            composer_fell_back: Cell::new(false), // Pigment (BT-1)
         };
         para.break_scale = para.horizontal_break_scale();
         para.roman = para.roman_ranges();
@@ -433,14 +436,13 @@ impl<'a> Para<'a> {
     pub(super) fn break_paragraph(&self, lcx: &mut LayoutContext<RunBrush>, fcx: &mut parley::FontContext, flow: &Flow) -> (Layout<RunBrush>, Vec<Slot>, bool) {
         let wide = if self.env.wraps { self.tab_px } else { 0.0 };
         let mut roman_spacing: Vec<f32> = self.roman.iter().map(|r| r.1).collect();
-        let mut layout = self.shape(lcx, fcx, &vec![wide; self.tabs.len()], &roman_spacing);
         if !self.roman.is_empty() {
+            let mut layout = self.shape(lcx, fcx, &vec![wide; self.tabs.len()], &roman_spacing);
             let _ = self.break_lines(&mut layout, flow);
             let advances = cluster_advances(&layout, &self.roman);
             roman_spacing = self.roman.iter().zip(&advances).map(|((_, track, em, _), a)| a.map_or(*track, |a| em + track - (a - track))).collect();
-            layout = self.shape(lcx, fcx, &vec![wide; self.tabs.len()], &roman_spacing);
         }
-        let (mut slots, mut full) = self.break_lines(&mut layout, flow);
+        let (mut layout, mut slots, mut full) = self.shape_and_break(lcx, fcx, &vec![wide; self.tabs.len()], &roman_spacing, flow);
         if self.env.wraps
             && !self.tabs.is_empty()
             && let Some((settled, settled_slots, settled_full)) = self.settle_tabs(lcx, fcx, &layout, flow, &roman_spacing)
@@ -448,6 +450,26 @@ impl<'a> Para<'a> {
             layout = settled;
             slots = settled_slots;
             full = settled_full;
+        }
+        (layout, slots, full)
+    }
+
+    /// Shapes and breaks the paragraph. Pigment (BT-1): when its composer falls back to parley's
+    /// greedy breaker, shapes it again without the hyphenated words' `BreakAll` and breaks that.
+    fn shape_and_break(
+        &self,
+        lcx: &mut LayoutContext<RunBrush>,
+        fcx: &mut parley::FontContext,
+        tab_spacing: &[f32],
+        roman_spacing: &[f32],
+        flow: &Flow,
+    ) -> (Layout<RunBrush>, Vec<Slot>, bool) {
+        let fell = self.composer_fell_back.get();
+        let mut layout = self.shape(lcx, fcx, tab_spacing, roman_spacing);
+        let (mut slots, mut full) = self.break_lines(&mut layout, flow);
+        if !fell && self.composer_fell_back.get() {
+            layout = self.shape(lcx, fcx, tab_spacing, roman_spacing);
+            (slots, full) = self.break_lines(&mut layout, flow);
         }
         (layout, slots, full)
     }
@@ -465,8 +487,7 @@ impl<'a> Para<'a> {
         let mut want: Vec<f32> = first.iter().map(|t| t.width).collect();
         for _ in 0..4 {
             let spacing: Vec<f32> = first.iter().zip(&want).map(|(t, w)| w / t.scale - (t.advance - self.tab_px)).collect();
-            let mut next = self.shape(lcx, fcx, &spacing, roman_spacing);
-            let (next_slots, next_full) = self.break_lines(&mut next, flow);
+            let (next, next_slots, next_full) = self.shape_and_break(lcx, fcx, &spacing, roman_spacing, flow);
             let got: Vec<f32> = self.tab_widths(&next).iter().map(|t| t.width).collect();
             if got.iter().zip(&want).all(|(a, b)| (a - b).abs() < 0.01) {
                 return Some((next, next_slots, next_full));

@@ -253,3 +253,28 @@ fn a_two_thousand_word_box_lays_out_quickly() {
     eprintln!("2,000 words: {ms:.1} ms, {} lines (parley's greedy breaker alone: {parley_ms:.1} ms)", l.lines.len());
     assert!(ms < 50.0, "{ms} ms");
 }
+
+/// BT-1: a line that ends inside a word ends at a hyphenation point with a drawn hyphen.
+fn assert_no_word_cut_without_hyphen(t: &TextLayer, l: &TextLayout) {
+    for (i, li) in l.lines.iter().enumerate() {
+        let end = li.range.end;
+        let before = t.text[..end].chars().next_back();
+        let after = t.text[end..].chars().next();
+        if before.is_some_and(char::is_alphabetic) && after.is_some_and(char::is_alphabetic) {
+            assert!(hyphenated(l, i), "line {i} ends inside a word with no hyphen: {:?}", lines_text(t, l));
+        }
+    }
+}
+
+#[test]
+fn single_line_forced_breaks_in_a_row_compose_and_break_words_only_at_hyphens() {
+    // BT-1 and BT-2: two Shift+Returns in a row, and one at the paragraph's end.
+    let mut e = TextEngine::new();
+    for text in [format!("{}\u{3}\u{3}{}", &LONG[..120], &LONG[120..]), format!("{LONG}\u{3}")] {
+        let ps = ParagraphStyle { composer: Composer::SingleLine, ..hyphenating() };
+        let t = boxed(&text, 12.0, 140.0, ps);
+        let l = e.layout(&t, 72.0);
+        assert_no_word_cut_without_hyphen(&t, &l);
+        assert!((0..l.lines.len()).any(|i| hyphenated(&l, i)), "the composer's hyphens are kept: {:?}", lines_text(&t, &l));
+    }
+}
