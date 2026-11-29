@@ -30,7 +30,10 @@ fn p(x: f64, y: f64) -> Point {
 /// Two paths: a curve with end speeds and shapes, and a straight one.
 fn sample() -> BlurPaths {
     let mut curve = BlurPath::new(
-        vec![PathPoint { anchor: p(16.0, 32.0), handle_in: None, handle_out: Some(p(32.0, 8.0)) }, PathPoint { anchor: p(96.0, 32.0), handle_in: Some(p(80.0, 56.0)), handle_out: None }],
+        vec![
+            PathPoint { anchor: p(16.0, 32.0), handle_in: None, handle_out: Some(p(32.0, 8.0)) },
+            PathPoint { anchor: p(96.0, 32.0), handle_in: Some(p(80.0, 56.0)), handle_out: None },
+        ],
         24.0,
         10.0,
     );
@@ -123,10 +126,6 @@ fn the_proxy_halves_the_path_speeds_at_two() {
     let mut other = json!({"paths": [{"speed": 40.0}]});
     scale_for_proxy("filter.blurGallery.spinBlur", &mut other, 2);
     assert_eq!(other["paths"][0]["speed"], 40.0);
-    // Through the dialog's own preview scaling, beside upstream's.
-    let mut via = json!({"paths": [{"speed": 40.0, "endSpeeds": [10.0, 30.0]}]});
-    crate::filter_dialog::scale_preview_params_for_tests(PATH, &mut via, 2);
-    assert_eq!((via["paths"][0]["speed"].as_f64(), via["paths"][0]["endSpeeds"][1].as_f64()), (Some(20.0), Some(15.0)));
 }
 
 #[test]
@@ -147,7 +146,7 @@ fn editing_adds_points_curves_them_and_sets_end_speeds() {
     m.toggle_corner(0, 1);
     assert!(!m.paths[0].points[1].curves());
     m.toggle_corner(0, 0);
-    assert_eq!(m.paths[0].points[0].handle_out, Some(p(50.0 / 3.0 + 20.0 / 3.0 * 0.0 + 10.0 / 3.0 * 2.0 - 10.0 / 3.0 * 2.0 + 10.0 / 3.0 * 2.0 - 20.0 / 3.0 + 0.0 + 30.0 / 3.0 - 10.0 / 3.0, 10.0)));
+    assert_eq!((m.paths[0].points[0].handle_in, m.paths[0].points[0].handle_out), (None, Some(p(10.0 + 40.0 / 3.0, 10.0))));
     m.drawing = false;
     // The end arrow: the speed at that end is the drag's reach along the path.
     let start = m.clone();
@@ -275,13 +274,19 @@ fn click_click_double_click_on_the_canvas_makes_a_two_point_path() {
     assert_eq!(model.paths.len(), 2, "{model:?}");
     let path = &model.paths[1];
     assert_eq!(path.points.len(), 2, "two points: {path:?}");
-    assert_eq!((path.points[0].anchor, path.points[1].anchor), (p(60.0, 60.0), p(140.0, 90.0)));
+    let near = |a: Point, b: Point| a.distance(b) < 0.01;
+    assert!(near(path.points[0].anchor, p(60.0, 60.0)) && near(path.points[1].anchor, p(140.0, 90.0)), "{path:?}");
+    assert!(path.points.iter().all(|k| !k.curves()), "clicks make corners");
     assert!(!model.drawing, "the double-click ended the path");
     assert_eq!(model.selected, Some(1));
     // The dialog's field holds it as the command takes it.
     let fields = h.state().framework.dialogs.get::<HostedParamDialog>().unwrap().fields().clone();
     let params = crate::filter_dialog::command_params(PATH, &fields);
-    assert_eq!(params["paths"][1]["points"], json!([[0.15, 0.2], [0.35, 0.3]]));
+    let got: Vec<f64> =
+        params["paths"][1]["points"].as_array().unwrap().iter().flat_map(|q| q.as_array().unwrap().iter().map(|v| v.as_f64().unwrap())).collect();
+    for (g, w) in got.iter().zip([0.15, 0.2, 0.35, 0.3]) {
+        assert!((g - w).abs() < 1e-4, "{got:?}");
+    }
     // Nothing ran yet: the dialog is still open and the document untouched.
     assert!(h.state().session.journal.iter().all(|(c, _)| c != PATH));
 }

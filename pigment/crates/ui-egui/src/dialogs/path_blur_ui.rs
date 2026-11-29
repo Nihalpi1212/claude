@@ -25,7 +25,7 @@ use craft::ui::buttons::Button;
 use craft::ui::canvas::canvas_space;
 use craft::ui::choice::Checkbox;
 use craft::ui::contract::{
-    Bind, BindMut, CanvasGesture, Common, Component, Cx, Edit as _, EditResponse, MeasureCx, PaintUi, PartsCx, Pointer as _, Props as _,
+    Bind, BindMut, CanvasGesture, Common, Component, Cx, Edit as _, EditResponse, MeasureCx, Outcome as _, PaintUi, PartsCx, Pointer as _, Props as _,
     Remember as _, Role, Sampler as _, Show as _, ShowContainer as _,
 };
 use craft::ui::dialog::StackDialog as _;
@@ -671,7 +671,12 @@ fn marks(model: &BlurPaths, view: &CanvasView, grab: f32, canvas: Rect) -> Vec<M
     for (i, path) in model.paths.iter().enumerate() {
         let line: Vec<Pos2> = path.polyline().into_iter().map(screen).collect();
         if line.len() >= 2 {
-            out.push(Mark { part: LINE.at(i as u64), grab: Grab::Line { path: i }, shape: HitShape::polyline(line, false), priority: HitPriority::new(HitLevel::Edge, 0) });
+            out.push(Mark {
+                part: LINE.at(i as u64),
+                grab: Grab::Line { path: i },
+                shape: HitShape::polyline(line, false),
+                priority: HitPriority::new(HitLevel::Edge, 0),
+            });
         }
     }
     out.push(Mark { part: ADD.into(), grab: Grab::New, shape: HitShape::Rect(canvas), priority: HitPriority::new(HitLevel::Background, 0) });
@@ -686,7 +691,8 @@ fn drag(next: &mut BlurPaths, start: &BlurPaths, grab: Grab, from: Point, to: Po
     match grab {
         Grab::New => {}
         Grab::Point { path, point } => {
-            let (Some(src), Some(dst)) = (start.paths.get(path).and_then(|p| p.points.get(point)), next.paths.get_mut(path).and_then(|p| p.points.get_mut(point)))
+            let (Some(src), Some(dst)) =
+                (start.paths.get(path).and_then(|p| p.points.get(point)), next.paths.get_mut(path).and_then(|p| p.points.get_mut(point)))
             else {
                 return;
             };
