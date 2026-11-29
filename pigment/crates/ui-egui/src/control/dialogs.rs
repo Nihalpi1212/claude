@@ -471,6 +471,7 @@ const DESCRIBE: &[(&str, DescribeFn)] = &[
     ("filter.liquify", crate::liquify_ui::describe),
     ("filter.filterGallery", crate::gallery_ui::describe),
     (photocraft_engine::lens_cmds::WIDE, crate::wide_angle_ui::describe),
+    (photocraft_engine::lens_cmds::LENS, crate::dialogs::lens_correction_ui::describe), // Pigment: Lens Correction workspace
     ("filter.vanishingPoint", crate::vp_ui::describe),
     ("filter.cameraRaw", |app| Some(crate::camera_raw_ui::describe(app))),
 ];
