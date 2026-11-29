@@ -106,6 +106,22 @@ fn filter(kind: &str, p: &Map<String, Value>) -> Option<(String, Value)> {
         "blur-more" => ("filter.blur.blurMore", json!({})),
         "sharpen-more" => ("filter.sharpen.sharpenMore", json!({})),
         "sharpen-edges" => ("filter.sharpen.sharpenEdges", json!({})),
+        // Pigment: Shake Reduction (PORTS-B B13; group BR1's review), with the JavaScript Pigment's own keys.
+        "shake-reduction" => {
+            let noise = match text(p, "sourceNoise", "auto") {
+                s @ ("low" | "medium" | "high") => s,
+                _ => "auto",
+            };
+            (
+                "filter.sharpen.shakeReduction",
+                json!({
+                    "traceBounds": n("traceBounds", 41.0).clamp(10.0, 199.0),
+                    "sourceNoise": noise,
+                    "smoothing": n("smoothing", 30.0).clamp(0.0, 100.0),
+                    "artifactSuppression": n("artifactSuppression", 30.0).clamp(0.0, 100.0),
+                }),
+            )
+        }
         _ => return None,
     };
     Some((id.to_string(), params))
@@ -296,6 +312,23 @@ mod tests {
         assert!(!f[3].visible && f[2].visible);
         assert_eq!(f[4].params, json!({"horizontal": 3.0, "vertical": -2.0, "undefinedAreas": "repeat"}));
         assert!(notes[0].contains("\"glowing-edges\""), "{notes:?}");
+    }
+
+    /// Group BR1's review: Pigment 0.4's Shake Reduction smart filter opens as Pigment's own.
+    #[test]
+    fn shake_reduction_maps_to_its_command() {
+        let list = json!([
+            {"kind": "shake-reduction", "params": {"traceBounds": 60, "sourceNoise": "high", "smoothing": 10, "artifactSuppression": 70}, "enabled": true},
+            {"kind": "shake-reduction", "params": {"traceBounds": 9000, "sourceNoise": "loud", "smoothing": -4}, "enabled": true},
+            {"kind": "shake-reduction", "params": {}},
+        ]);
+        let mut notes = Vec::new();
+        let f = smart_filters(list.as_array().unwrap(), &mut notes);
+        assert!(f.iter().all(|f| f.command == "filter.sharpen.shakeReduction"), "{f:?}");
+        assert_eq!(f[0].params, json!({"traceBounds": 60.0, "sourceNoise": "high", "smoothing": 10.0, "artifactSuppression": 70.0}));
+        assert_eq!(f[1].params, json!({"traceBounds": 199.0, "sourceNoise": "auto", "smoothing": 0.0, "artifactSuppression": 30.0}));
+        assert_eq!(f[2].params, json!({"traceBounds": 41.0, "sourceNoise": "auto", "smoothing": 30.0, "artifactSuppression": 30.0}));
+        assert!(notes.iter().all(|n| !n.contains("left out")), "{notes:?}");
     }
 
     #[test]

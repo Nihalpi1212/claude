@@ -1876,6 +1876,9 @@ catalogue in `menu_catalog.rs` does not list it); the JavaScript Pigment had it,
   context's memory by document, revision, layer and bounds. Previewed at full resolution.
 - **Not built**: the Detail loupe (dropped by PORTS-B) and the trace region rectangles on the canvas (regions are
   set by scripts, MCP and Actions through `regions`).
+- **Pigment 0.4 documents** (group BR1's review): the legacy importer (`crates/io/src/legacy_pigment/filters.rs`, a
+  Pigment file) maps the JavaScript Pigment's `shake-reduction` smart filter to this command with its own keys
+  (`traceBounds`, `sourceNoise`, `smoothing`, `artifactSuppression`, clamped), where it used to be left out.
 
 | Upstream file | Hook |
 |---|---|
