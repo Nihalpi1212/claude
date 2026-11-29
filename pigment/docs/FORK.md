@@ -1722,6 +1722,47 @@ PORTS-B B9 (rows 22 and 35), in `crates/ui-egui/src/canvas/snap_spacing.rs` (new
 | `crates/ui-egui/src/canvas/document_display.rs` | `snap_spacing::show` after `move_distance::show` |
 | `crates/ui-egui/src/lib.rs`, `crates/ui-egui/src/app.rs` | `PhotocraftApp::snap_spacing` (the neighbour boxes' cache) and its default |
 
+### Blur Gallery: Effects (Light Bokeh), Motion Effects (strobe) and Noise
+
+PORTS-B B10 (row 23). The JavaScript Pigment's `shared/pixels/blur-gallery.js` effects (`bokehLuts`, `addGrain`,
+the spin strobe), ported into `crates/algo/src/gallery/effects.rs` (new; tests in `gallery/effects/tests.rs`).
+- **Effects** (Field, Iris, Tilt-Shift): Light Bokeh boosts the highlights in the Light Range (gain up to 6×, soft
+  edges) before the blur reads them, so they spread into bright discs; Bokeh Color raises their saturation. RGB and
+  Grayscale (Indexed, Bitmap, Duotone) only: CMYK, Lab and Multichannel are left as the plain blur.
+- **Motion Effects** (Spin, Path): Strobe Strength mixes Strobe Flashes sharp copies, spread evenly over the blur,
+  into the continuous blur (100 % shows the flashes only). Strobe Flash Duration is each flash's length: degrees of
+  the spin, and for Path that fraction of 360° of the blur length (Photoshop's unit for Path is not documented).
+  The JavaScript Pigment had no duration; its flashes were points.
+- **Noise** (all five): Uniform or Gaussian per-pixel noise, or Grain (value noise in cells of Size ÷ 10 px, made
+  patchy by Roughness; Size and Roughness take input with Grain only, as Photoshop greys them), with Amount (64 of
+  255 levels at 100 %), Color (per-channel noise), Highlights (how much noise the highlights keep) and
+  Monochromatic. It is added where the image was blurred, in proportion to the local blur (full at 1.5 px), from the
+  same geometry the blur uses. Every sample is a hash of the seed and the document position, so tiles, previews and
+  smart-filter renders agree. Lab gets lightness noise only.
+- The algorithm side is a wrapper variant, `FilterParams::GalleryFx(Box<GalleryFx { blur, effects }>)`, so the five
+  blur variants and their struct literals stay upstream's. The engine (`crates/engine/src/gallery_fx_params.rs`,
+  new) builds it only when an effect changes that blur; a call without effect keys is the plain variant, byte for
+  byte. Its halo is the inner blur's (the strobe's samples stay within the blur's reach).
+- The commands take flat keys (`bokehLight`, `bokehColor`, `lightRangeLow`, `lightRangeHigh`; `strobeStrength`,
+  `strobeFlashes`, `strobeDuration`; `noiseType`, `noiseAmount`, `noiseSize`, `noiseRoughness`, `noiseColor`,
+  `noiseHighlights`, `monochromatic`, `seed`), one remembered dialog row each, and also the PORTS-B spec's nested
+  `bokeh`, `strobe` and `noise` objects for scripts. Every value is clamped (flashes 1–100).
+- The dialog (`crates/ui-egui/src/dialogs/gallery_fx_ui.rs`, new): the rows move after the pins row under the
+  section headings Effects, Motion Effects and Noise with Photoshop's labels. The preview proxy scales the grain
+  size with the blur amounts.
+- PSD: Pigment-native only. Upstream's PSD smart-filter map has no Blur Gallery entry, so a Blur Gallery smart filter
+  is omitted from PSD export with a warning, as before. In `.pigment` the params are stored with the smart filter.
+
+| Upstream file | Hook |
+|---|---|
+| `crates/algo/src/lib.rs` | the `GalleryFx` variant, its `label`, `halo_ext` and `kernel` arms, and the `pub use` of the effect types |
+| `crates/algo/src/gallery.rs` | `pub(crate) mod effects;` |
+| `crates/engine/src/lib.rs` | `pub mod gallery_fx_params;` |
+| `crates/engine/src/filters_ext.rs` | `params_for`: `gallery_fx_params::wrap(id, build(p), p)` in place of `build(p)`; the effect keys appended to the five Blur Gallery notation strings |
+| `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod gallery_fx_ui;` |
+| `crates/ui-egui/src/dialogs/filter_dialog/rows.rs` | `custom_rows`: `gallery_fx_ui::arrange(command, params)` after the match |
+| `crates/ui-egui/src/dialogs/filter_dialog.rs` | `scale_preview_params`: `gallery_fx_ui::scale_for_proxy` beside `blur_pins::scale_for_proxy` |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):

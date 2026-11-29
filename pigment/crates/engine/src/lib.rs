@@ -20,6 +20,8 @@ pub mod display_color;
 pub mod doc_path;
 pub mod filters;
 pub mod filters_ext;
+// Pigment: Blur Gallery Effects, Motion Effects and Noise (PORTS-B B10)
+pub mod gallery_fx_params;
 // Pigment: generative AI
 pub mod generative;
 mod group_options;

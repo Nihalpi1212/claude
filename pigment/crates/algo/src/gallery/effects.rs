@@ -131,7 +131,7 @@ pub struct GalleryNoise {
 
 impl Default for GalleryNoise {
     fn default() -> Self {
-        Self { kind: NoiseKind::Gaussian, amount: 0.0, size: 25.0, roughness: 0.0, color: 0.0, highlights: 0.0, mono: false, seed: 0 }
+        Self { kind: NoiseKind::Gaussian, amount: 0.0, size: 25.0, roughness: 50.0, color: 0.0, highlights: 0.0, mono: false, seed: 0 }
     }
 }
 
