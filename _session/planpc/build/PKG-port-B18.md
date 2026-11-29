@@ -6,7 +6,7 @@ wins). Group BR2's last package; the group review follows.
 ## Commits (pushed to `claude/pigment-photocraft`)
 
 - `5fa3c09a`: Pigment Scripted Patterns (B18), algo and engine.
-- `UI_SHA`: Pigment Scripted Patterns (B18), the Fill dialog's Script rows and docs (FORK.md, `docs/parity/README.md`).
+- `46c6448b`: Pigment Scripted Patterns (B18), the Fill dialog's Script rows and docs (FORK.md, `docs/parity/README.md`).
 
 I did not wait for CI on the last push.
 
@@ -107,11 +107,48 @@ At about 14:50 UTC Nov 29 the newest finished run, on `d7a7d6b0` (B15's interfac
 
 ## Tests
 
-TESTS_SECTION
+- algo, `scripted_patterns::tests` (15): brick without offset is a 10 × 10 grid of 100 (positions exact); with the
+  default offset 105, odd rows from x = 0; scale and spacing; Cross Weave's checkerboard of quarter turns; Spiral's
+  radius never shrinks (three spacing/progression sets), starts at the centre and reaches the corners, Rotate Pattern;
+  a rotate-90 Symmetry set maps onto itself under a quarter turn about the area's centre (with and without
+  translation); every symmetry type places whole cells, Mirror and Glide mirror; a fixed seed is deterministic,
+  another differs, randomness does not move copies, Random Fill's count (288); more than 50 000 copies is an error
+  for all six scripts, exactly 50 000 is fine; Place Along Path fits ends, Alternate sides and angles, a closed square,
+  degenerate paths; recolour (greys stay, 120° hue, brightness both ways, alpha); render: whole-pixel copies give the
+  tile's pixels, order, turns, mirrors, half scale, recolour and alpha compositing, bands equal one render,
+  cancellation, bad tiles; hostile NaN/inf options never panic.
+- engine, `fill_cmds::script::tests` (8): each script at 8/16/32 bits changes pixels as one "Fill" state that undoes
+  and redoes exactly; the same seed gives the same pixels, another seed others; a fill without a seed journals the
+  seed it drew and the journaled step replays to identical pixels (null seed too); Place Along Path without a path
+  (or a missing named one) errors with nothing changed, a saved path by name keeps the copies near it; the selection
+  limits the fill, Preserve Transparency and opacity apply; 36 bad scripts are `BadParams` with no state, a script with
+  other contents errors, too many copies errors, a null script is the tiled pattern; a cancelled inline job leaves the
+  document unchanged, `start` lands one "Fill" state journaled with its seed; the working-memory budget refuses an
+  oversized area first; `with_seed` touches scripted Fills only.
+- interface, `dialogs::fill_script_rows::tests` (5): Script shows under Pattern only, the shared rows are greyed under
+  None, a script shows its own rows and enables the shared rows it has (Random Fill has no Pattern Scale/Spacing);
+  OK journals `edit.fill` with the script, only its options, and a seed, as one "Fill" state, and the next OK draws a
+  new seed; leaving Pattern hides the rows and sends a plain fill; Place Along Path is refused without a path, fills
+  along the work path, and names the saved path selected in the Paths panel; the row-to-key map, and every row's
+  ends are accepted by the engine.
+- Upstream's `fill_cmds::tests`, `fill_ui::tests` and the ATN tests are green.
+- Runs (all with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_STRIP=symbols`,
+  `TMPDIR=/dev/shm/pt`, CI's `CRAFT_I18N_DIR` and `CRAFT_FONTS_DIR`):
+  - algo and engine nextest (`--profile ci -j 4 --features photocraft-io/heif --lib --bins --tests`): 6207 run, 6206
+    passed, 1 failed: `legacy_pigment_render::tests::cancelling_the_open_stops_the_smart_filters`, the container-only
+    timing failure every BR1 and BR2 package recorded (CI passes it).
+  - Panic hunt (`--test panic_hunt -- --ignored`, with five new scripted rows): passed (81 s).
+  - Interface, whole suite (`nextest --profile ci -j 3 --features photocraft-io/heif --lib --bins --tests`): 3966 run,
+    3966 passed, 6 skipped.
 
 ## Checks
 
-CHECKS_SECTION
+- `cargo fmt --all -- --check`: clean.
+- clippy `-D warnings`: algo and engine `--lib --tests`; interface `--lib --bins --tests --features photocraft-io/heif`:
+  clean.
+- `python3 scripts/pigment-rebrand.py --check`: clean.
+- `cargo xtask scorecard --check`: up to date (no preference added).
+- Not run: xtask layers and panel-commands (no crate or panel command added).
 
 ## For the review and the next engineer
 
