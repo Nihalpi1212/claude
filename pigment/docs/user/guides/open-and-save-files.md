@@ -2,7 +2,7 @@
 title: Open and save files
 description: Open a PSD or other image in Pigment, and save it with its layers or as a flat copy.
 order: 10
-verified: 0.5.0
+verified: 0.6.0
 ---
 
 Open a file with **File › Open…** and keep your layers with **File › Save As…**, choosing **PSD Document** or **Pigment** as the type. Formats such as PNG and JPEG are flat: they hold one image with no layers.
@@ -31,7 +31,7 @@ The **Save As…** dialog also lists OpenRaster, PNG, JPEG, JPEG XL, WebP, TIFF,
 
 ## Pigment's own format
 
-A `.pigment` file saved by Pigment 0.5 holds the same format as PhotoCraft's `.pcraft` files, so Pigment opens `.pcraft` files and saves them back as they are. Pigment 0.4 cannot open the new `.pigment` files.
+A `.pigment` file saved by Pigment 0.5 or later holds the same format as PhotoCraft's `.pcraft` files, so Pigment opens `.pcraft` files and saves them back as they are. Pigment 0.4 cannot open the new `.pigment` files.
 
 ## Describe a file: File Info
 

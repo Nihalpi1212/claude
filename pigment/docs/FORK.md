@@ -32,6 +32,15 @@ listed on the [parity page](parity/README.md#the-06-packages)), following
 change alone, then one per area that put Pigment's hooks back on the new code. The hook tables on
 this page name the places they have now.
 
+**After `057297b`.** Upstream kept moving while Pigment ported the JavaScript Pigment's features for
+0.6: on 29 November PhotoCraft's `main` was at `cf0753a` (17,282 commits), with 2,113 files changed
+since `057297b` (+149,877 and −34,200 lines). None of it is in Pigment 0.6.0, which is built on
+`057297b` as `UPSTREAM-REVISION` says; it was not merged for the release, so that the 0.6 ports
+could be finished, hunted for bugs and reviewed on one base. As after 0.5.0, the merge is planned as
+its own step after the release, following
+[Merging a later upstream revision](#merging-a-later-upstream-revision); the hook tables on this
+page are the list of places to put back.
+
 What the framework changed for Pigment's promises, and what Pigment does about it:
 
 - **Updates.** Help › Check for Updates and its result window are craft-update's `Updater`
@@ -63,9 +72,10 @@ What the framework changed for Pigment's promises, and what Pigment does about i
   `Pigment 0.5.0 (based on PhotoCraft 0.23.1+057297b)`, since upstream's version 0.23.1 now names
   two very different trees.
 
-The [parity page](parity/README.md) measures Pigment 0.5.0 (`abb30df`) and was not measured again
-for the merge; PhotoCraft's own documents in `docs/` and `book/` came with the merge and describe
-`057297b`.
+The [parity page](parity/README.md) measures Pigment 0.6.0: the audit of `abb30df` for the entries
+the 0.6 ports did not touch (checked again by sample on `057297b`), and the ports' entries checked
+against their code. PhotoCraft's own documents in `docs/` and `book/` came with the merge and
+describe `057297b` without Pigment's additions.
 
 Decisions on upstream's new product-name strings (the rebrand script wrote all of them; these are
 the ones that needed a choice):
@@ -355,9 +365,12 @@ the rebrand (counts of matching lines, 2026-11-15):
 getartcraft.com for PhotoCraft; in Pigment every page is rewritten for Pigment: the product name,
 Pigment's downloads (unsigned, the three published platforms), its issue tracker instead of
 Discord, its settings and log folders (`pigment.log`), the `.pigment` type in the file dialogs,
-`verified: 0.5.0` after checking each page against the code, and the PhotoCraft fixes the old pages
-told people to update for described as included. Pigment's own pages are
-`guides/open-pigment-0-4-documents.md` and `guides/use-generative-ai.md`; the file names of the
+`verified: 0.5.0` (`0.6.0` on the pages checked again for 0.6.0) after checking each page against the
+code, and the PhotoCraft fixes the old pages told people to update for described as included.
+Pigment's own pages are `guides/open-pigment-0-4-documents.md`, `guides/use-generative-ai.md` and,
+for the 0.6 ports, `guides/manage-presets.md`, `guides/blur-sharpen-and-correct-lenses.md`,
+`guides/paint-fill-and-draw-shapes.md` and `guides/use-actions.md`; the 0.6 ports also added
+sections to upstream's adjustment, selection, type, open-and-save and export pages. The file names of the
 upstream pages are kept (`faq/is-photocraft-free.md`, `troubleshooting/photocraft-does-not-start.md`)
 so that upstream's changes still land on the right file. `docs/user/AGENTS.md` keeps upstream's
 rules with a Pigment paragraph at the top. At a merge, read upstream's changes to these pages and
@@ -520,7 +533,7 @@ stays undrawn, reported.
 | `crates/ui-egui/src/dialogs.rs` | `pub mod legacy_save_prompt;`; `legacy_save_prompt::answer` as the last row of `PROMPTS` (the framework prompt's answer: Save, Save As… or Cancel); `legacy_save_prompt::PREF` in `dont_show_again_keys()`, so the remembered "Don't show again" stays in `Preferences.dialogs` where `alerts::dismissed` reads it |
 | `crates/ui-egui/src/lib.rs` | `pub use dialogs::legacy_save_prompt;` |
 | `crates/ui-egui/tests/it/main.rs` | `mod legacy_pigment;` |
-| `docs/user/guides/index.md` | the links to `open-pigment-0-4-documents.md` and `use-generative-ai.md` (Pigment's own pages); the rest of `docs/user/` is rewritten for Pigment ([the user guide](#the-user-guide)) |
+| `docs/user/guides/index.md` | the links to `open-pigment-0-4-documents.md` and `use-generative-ai.md`, and to the 0.6 pages `blur-sharpen-and-correct-lenses.md`, `paint-fill-and-draw-shapes.md`, `manage-presets.md` and `use-actions.md` (Pigment's own pages); the rest of `docs/user/` is rewritten for Pigment ([the user guide](#the-user-guide)) |
 
 ### Adjustment presets
 
