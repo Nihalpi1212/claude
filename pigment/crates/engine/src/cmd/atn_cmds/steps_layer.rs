@@ -584,6 +584,10 @@ pub(super) fn fill_to(id: &str, p: &Value) -> Option<Descriptor> {
         }
         return Some(d);
     }
+    // Pigment: a scripted pattern (B18) has no event fields here; it stays a Pigment step.
+    if p.get("script").is_some_and(|v| !v.is_null()) {
+        return None;
+    }
     let contents = jstr(p, "contents").unwrap_or("color");
     let mut d = desc("null").with("Usng", enm("FlCn", lookup_back(FILL_CONTENTS, contents)?));
     if contents == "color" {

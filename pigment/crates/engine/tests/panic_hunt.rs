@@ -98,6 +98,12 @@ fn no_command_panics_or_hangs_on_adversarial_params() {
         // gradient.fill.*, gradient.presets.*, the layer styles, Gradient Map): extreme, broken.
         json!({"from": [0, 0], "to": [20, 10], "action": "set", "noise": {"roughness": 1e308, "model": "lab", "min": [-1e9, 1e9, 1e300, 5], "max": [0, 0, 0, 0], "restrict": true, "transparency": true, "seed": -1e300}, "source": {"noise": {"roughness": -5, "seed": 1e20, "max": [1e9, -1e9, 0]}}}),
         json!({"from": [0, 0], "to": [0, 0], "action": "set", "noise": {"min": [], "model": 7, "seed": "x"}, "source": {"noise": []}, "stops": [[0, "#000000"], [1, "#ffffff"]]}),
+        // Pigment: Scripted Patterns (B18): `edit.fill`'s script at its extremes, and broken.
+        json!({"contents": "pattern", "pattern": "Diagonal Lines", "script": {"id": "spiral", "scale": 10, "spacing": -200, "progression": 200, "angle": -180, "colorRandom": 100, "brightRandom": 100, "seed": 4294967295u64}}),
+        json!({"contents": "pattern", "pattern": "Diagonal Lines", "script": {"id": "symmetryFill", "symmetry": "rotate60", "scale": 10, "translateX": -100, "translateY": 100, "angle": 180}}),
+        json!({"contents": "pattern", "pattern": "Diagonal Lines", "script": {"id": "randomFill", "density": 10, "minScale": 10, "maxScale": 1000, "seed": 0}}),
+        json!({"contents": "pattern", "pattern": "Diagonal Lines", "script": {"id": "placeAlongPath", "path": "", "progression": 80, "distance": -400, "alignment": "alternate", "fit": false}}),
+        json!({"contents": "pattern", "pattern": "Diagonal Lines", "script": {"id": "brickFill", "scale": 1e308, "seed": -1, "path": [], "symmetry": 7}}),
     ];
     let mut bad: Vec<String> = Vec::new();
     for spec in command_specs() {

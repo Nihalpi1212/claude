@@ -16,6 +16,8 @@ use crate::{EngineError, Result, Session};
 
 const CMD: &str = "edit.fill";
 
+pub(crate) mod script; // Pigment: Edit › Fill › Pattern › Script (B18)
+
 /// Every `contents` value, in the dialog's order.
 pub const CONTENTS: [&str; 9] = ["foreground", "background", "color", "contentAware", "pattern", "history", "black", "gray", "white"];
 
@@ -93,6 +95,7 @@ fn flag(p: &Value, k: &str, d: bool) -> Result<bool> {
 /// Edit › Fill.
 pub fn fill(s: &mut Session, p: &Value) -> Result<Value> {
     let contents = contents(p)?;
+    script::only_with_pattern(contents, p)?; // Pigment: a script fills with a pattern (B18)
     let mode = mode(p)?;
     let opacity = opacity(p)?;
     let preserve = flag(p, "preserveTransparency", false)?;
@@ -114,6 +117,10 @@ pub fn fill(s: &mut Session, p: &Value) -> Result<Value> {
         "white" => Source::Color([1.0; 4]),
         "pattern" => {
             let pat = crate::pattern_cmds::resolve_param(s, CMD, p)?;
+            // Pigment: Scripted Patterns (B18) place copies of the pattern instead of tiling it.
+            if let Some(script) = script::requested(p) {
+                return script::fill(s, p, &pat, script, script::Fill { area, mode, opacity, keep_alpha: preserve, id, out });
+            }
             let (scale, angle, _, phase) = crate::pattern_cmds::placement(CMD, p)?;
             let tile = photocraft_compose::pattern::Tile::new(&pat).ok_or_else(|| bad("the pattern is empty or too large to paint"))?;
             // Photoshop's Fill uses the canvas origin.
