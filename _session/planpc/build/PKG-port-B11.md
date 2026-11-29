@@ -155,7 +155,7 @@ Docs: `docs/FORK.md` (new section), `docs/parity/README.md` row 171 ("Done in 0.
     untouched; dragging the seeded path's end arrow 20 px sets `endSpeeds` [50, 70], and a press-drag on the image
     starts a new path whose first point has mirrored handles; no history step.
   - Targeted dialog tests (path_blur_ui, gallery_fx_ui, blur_pins, filter_dialog, filter_preview): 108 passed.
-  - Whole interface suite: see "Checks".
+  - Whole interface suite: 3903 passed, 6 skipped, 0 failed.
 
 ## Checks (the brief's variables, TMPDIR=/dev/shm/pt, CRAFT_I18N_DIR and CRAFT_FONTS_DIR as CI)
 
@@ -164,7 +164,7 @@ Docs: `docs/FORK.md` (new section), `docs/parity/README.md` row 171 ("Done in 0.
 - `cargo clippy -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests -- -D warnings`: clean.
 - `python3 pigment/scripts/pigment-rebrand.py --check`: clean.
 - Not needed: xtask layers, panel-commands, scorecard (no crate, preference or panel command).
-- Whole interface suite (nextest `-j 3 --lib --bins --tests`): RESULT_PLACEHOLDER
+- Whole interface suite (nextest `-j 3 --lib --bins --tests`): 3903 passed, 6 skipped, 0 failed (1059 s).
 
 ## Spec rows
 
@@ -183,7 +183,9 @@ Docs: `docs/FORK.md` (new section), `docs/parity/README.md` row 171 ("Done in 0.
 ## Commits
 
 - `65d93e9` Pigment Path Blur extras (B11), algo and engine
-- COMMIT_UI_PLACEHOLDER
+- `9081bba` Pigment Path Blur on the image (B11), interface and docs
+
+Both pushed. CI was not waited for on the last push.
 
 ## For the next packages
 
