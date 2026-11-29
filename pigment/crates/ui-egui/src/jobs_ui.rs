@@ -797,6 +797,8 @@ pub(crate) fn after_open(
     // Script events bound to "Open Document".
     photocraft_engine::automate_cmds::document_opened(&mut app.session);
     app.sync_views();
+    // Pigment (B7): a file whose type uses missing fonts opens Manage Missing Fonts.
+    crate::dialogs::missing_fonts_ui::after_open(app);
     Ok(())
 }
 

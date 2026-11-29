@@ -499,6 +499,8 @@ pub(crate) const TAKERS: &[fn(&mut PhotocraftApp, &egui::Context)] = &[
     preset_manager_ui::take,
     // Pigment (B5): the Hyphenation and Justification dialogs' Preview
     type_paragraph_dialogs::take,
+    // Pigment (B7): Manage Missing Fonts
+    missing_fonts_ui::take,
 ];
 
 /// Runs the answers of every dialog that finished: parameter dialogs, prompts, then each family's own results. It runs
@@ -798,6 +800,7 @@ pub(crate) mod migrate_presets_ui;
 pub(crate) mod pattern_fill_ui;
 pub mod preset_group_prompt;
 // Pigment: Preset Manager for every kind (P1a)
+pub mod missing_fonts_ui; // Pigment (B7)
 pub mod paragraph_size_ui; // Pigment (B6)
 pub mod preset_manager_ui;
 pub mod rasterize_prompt;
