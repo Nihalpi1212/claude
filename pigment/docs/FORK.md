@@ -1491,7 +1491,10 @@ The third typography package (PORTS-B B3) breaks box text with Adobe's composers
   line (B4's `justify.rs` justifies it). A hyphenated word is shaped `WordBreak::BreakAll` so parley may end a line inside it; the hyphen
   (U+2010, else `-`, in the face of the line's last glyph) is drawn after the last glyph and has no text offset, so
   carets, selections and `LineInfo.range` stay in layer offsets. Should parley's lines start elsewhere than the
-  composer's (an opportunity only one breaker sees), the paragraph takes parley's greedy lines.
+  composer's (an opportunity only one breaker sees), the paragraph takes parley's greedy lines: it is shaped
+  again without the `BreakAll` words and broken greedily, so lines end at whole words, and only a soft hyphen draws
+  a hyphen there (0.6.0 fix BT-1). The Single-line composer keeps the empty line between two forced line breaks and
+  the one after a forced break at the paragraph's end, as Every-line and parley do (0.6.0 fix BT-2).
 - **Not yet:** area type doesn't hyphenate, a right-to-left paragraph composes without hyphenation (word-space
   shrinking and the letter and glyph tiers came with B4).
 - **Dependencies:** `photocraft-text` enables the `craft` facade's `text` and `text-german`, `-french`, `-spanish`,
@@ -1504,7 +1507,7 @@ Tests: `crates/text/src/layout/compose_tests.rs` (the JavaScript composer tests 
 |---|---|
 | `crates/text/Cargo.toml` | the `craft` features `text`, `text-german`, `text-french`, `text-spanish`, `text-italian`, `text-dutch`, `text-portuguese` |
 | `crates/text/src/layout.rs` | `mod compose;` |
-| `crates/text/src/layout/shaping.rs` | `Para.hyphens` (field and its init); `shape`: `self.push_hyphen_words(&mut b)`; `break_lines`: `if !self.compose_lines(layout)` around parley's `break_all_lines` |
+| `crates/text/src/layout/shaping.rs` | `Para.hyphens` and `Para.composer_fell_back` (fields and their init); `shape`: `self.push_hyphen_words(&mut b)`; `break_lines`: `if !self.compose_lines(layout)` around parley's `break_all_lines`; `shape_and_break` (shape, break, and shape and break again once the composer fell back, BT-1), called by `break_paragraph` and `settle_tabs` in place of their `shape` and `break_lines` pair |
 | `crates/text/src/layout/lines.rs` | `place_line`: `state.extra += self.place_hyphen(out, line, c0, g0)` |
 | `crates/text/src/lib.rs` | `#[cfg(test)] mod pigment_compose_tests;` |
 | `NOTICE`, `ATTRIBUTION.md` | the hyphenation dictionary and pattern notices |

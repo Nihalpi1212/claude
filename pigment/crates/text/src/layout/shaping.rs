@@ -262,8 +262,8 @@ impl<'a> Para<'a> {
             break_scale: 1.0,
             tab_px: DEFAULT_TAB_STOP_PT * k,
             area_budget: Cell::new(MAX_AREA_PASSES),
-            hyphens: Default::default(),  // Pigment (B3)
-            line_set: Default::default(), // Pigment (B4)
+            hyphens: Default::default(),          // Pigment (B3)
+            line_set: Default::default(),         // Pigment (B4)
             composer_fell_back: Cell::new(false), // Pigment (BT-1)
         };
         para.break_scale = para.horizontal_break_scale();

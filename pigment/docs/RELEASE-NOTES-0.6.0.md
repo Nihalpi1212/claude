@@ -225,8 +225,7 @@ Photoshop:
   switch is off; **File › Open Recent › Clear Recent File List** does not clear the Windows or macOS
   lists, and the Windows Jump List was not checked.
 - **Actions**: a conditional step that is replaced loses its own dialog and include settings.
-- **Type**: rarely, when the composer falls back to simple line breaking, a word that can be
-  hyphenated is broken without a hyphen. Numbered lists of thousands of paragraphs lay out slowly.
+- **Type**: numbered lists of thousands of paragraphs lay out slowly.
 - **Shake Reduction**: dragging **Blur Trace Bounds** on a very large layer (20 megapixels or more)
   stalls the dialog; trace regions can be set only by scripts and Actions, not drawn on the image;
   a script or the Assistant that adds an unknown setting is refused.
