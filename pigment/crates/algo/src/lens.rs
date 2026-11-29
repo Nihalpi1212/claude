@@ -99,6 +99,9 @@ pub struct LensCorrection {
     pub red_cyan: f64,
     /// Fix Blue/Yellow Fringe −100..=100.
     pub blue_yellow: f64,
+    /// Fix Green/Magenta Fringe −100..=100 (Pigment: Lens Correction workspace). Green is the
+    /// reference channel, so this scales red and blue together, opposite to green.
+    pub green_magenta: f64,
     /// Vignette Amount −100..=100 (positive lightens the corners).
     pub vignette_amount: f64,
     /// Vignette Midpoint 0..=100.
@@ -124,6 +127,7 @@ impl Default for LensCorrection {
             distortion: 0.0,
             red_cyan: 0.0,
             blue_yellow: 0.0,
+            green_magenta: 0.0,
             vignette_amount: 0.0,
             vignette_midpoint: 50.0,
             vertical: 0.0,
@@ -184,8 +188,8 @@ impl LensMap {
             k2: pk2,
             p1: pp1,
             p2: pp2,
-            ca_r: if lc.correct_ca { prof.ca_red } else { 0.0 } - lc.red_cyan * 4e-5,
-            ca_b: if lc.correct_ca { prof.ca_blue } else { 0.0 } - lc.blue_yellow * 4e-5,
+            ca_r: if lc.correct_ca { prof.ca_red } else { 0.0 } - lc.red_cyan * 4e-5 - lc.green_magenta * 4e-5, // Pigment: green_magenta
+            ca_b: if lc.correct_ca { prof.ca_blue } else { 0.0 } - lc.blue_yellow * 4e-5 - lc.green_magenta * 4e-5, // Pigment: green_magenta
             vig_profile: if lc.correct_vignette { prof.vignette } else { [0.0; 3] },
             vig_amount: lc.vignette_amount / 100.0,
             vig_mid: lc.vignette_midpoint.clamp(0.0, 100.0) / 100.0,
@@ -581,6 +585,11 @@ mod tests {
 
 #[cfg(test)]
 mod shared_sample_tests;
+
+// Pigment: Fix Green/Magenta Fringe (B12).
+#[cfg(test)]
+#[path = "lens_green_magenta_tests.rs"]
+mod lens_green_magenta_tests;
 
 #[cfg(test)]
 #[path = "lens_auto_scale_tests.rs"]

@@ -49,6 +49,7 @@ pub fn lens_params(cmd: &str, p: &Value, frame: Rect, info: Option<&exif::Camera
         distortion: num(p, "distortion", 0.0).clamp(-100.0, 100.0),
         red_cyan: num(p, "redCyan", 0.0).clamp(-100.0, 100.0),
         blue_yellow: num(p, "blueYellow", 0.0).clamp(-100.0, 100.0),
+        green_magenta: num(p, "greenMagenta", 0.0).clamp(-100.0, 100.0), // Pigment: Lens Correction workspace
         vignette_amount: num(p, "vignetteAmount", 0.0).clamp(-100.0, 100.0),
         vignette_midpoint: num(p, "vignetteMidpoint", 50.0).clamp(0.0, 100.0),
         vertical: num(p, "vertical", 0.0).clamp(-100.0, 100.0),
@@ -450,7 +451,7 @@ fn lens_batch(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(r)
 }
 
-const LENS_DOC: &str = r##"{"profile":"none|auto|generic","focalLength":mm=0,"correctDistortion":bool=true,"correctVignette":bool=true,"correctCA":bool=true,"autoScale":bool=false,"distortion":-100..100=0,"redCyan":-100..100=0,"blueYellow":-100..100=0,"vignetteAmount":-100..100=0,"vignetteMidpoint":0..100=50,"vertical":-100..100=0,"horizontal":-100..100=0,"angle":-180..180=0,"scale":50..150=100,"edge":"transparency|edgeExtension|black|white","straighten":[[x,y],[x,y]]?}"##;
+const LENS_DOC: &str = r##"{"profile":"none|auto|generic","focalLength":mm=0,"correctDistortion":bool=true,"correctVignette":bool=true,"correctCA":bool=true,"autoScale":bool=false,"distortion":-100..100=0,"redCyan":-100..100=0,"blueYellow":-100..100=0,"greenMagenta":-100..100=0,"vignetteAmount":-100..100=0,"vignetteMidpoint":0..100=50,"vertical":-100..100=0,"horizontal":-100..100=0,"angle":-180..180=0,"scale":50..150=100,"edge":"transparency|edgeExtension|black|white","straighten":[[x,y],[x,y]]?}"##;
 
 pub fn specs() -> Vec<CommandSpec> {
     vec![
@@ -500,6 +501,11 @@ pub fn specs() -> Vec<CommandSpec> {
 #[cfg(test)]
 #[path = "lens_batch_gray_tests.rs"]
 mod lens_batch_gray_tests;
+
+// Pigment: Lens Correction workspace (Fix Green/Magenta Fringe).
+#[cfg(test)]
+#[path = "lens_green_magenta_tests.rs"]
+mod lens_green_magenta_tests;
 #[cfg(test)]
 mod tests {
 
