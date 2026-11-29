@@ -309,8 +309,8 @@ fn check_spelling_lists_each_word_in_its_run_language() {
         eprintln!("skipped: built without craft-i18n's English dictionaries (CRAFT_I18N_DIR)");
         return;
     }
-    // New text is in the interface language (en-US here); the second word goes British.
-    assert_eq!(first_run(&app, id).language.as_deref(), Some("en-US"));
+    // The first word in American English, the second British.
+    app.run("type.setStyle", json!({"layer": id.0, "range": [0, 6], "language": "en-US"})).unwrap();
     app.run("type.setStyle", json!({"layer": id.0, "range": [7, 13], "language": "en-GB"})).unwrap();
     let opened = crate::panels::type_panels_ui::spelling::open_spelling(&mut app, true).unwrap();
     let listed = opened["misspellings"].as_array().unwrap();

@@ -76,7 +76,38 @@ unmodified to `licenses/craft-i18n-language-data/LICENCE-SCOWL-en_{US,GB,CA,AU}.
 - NOTICE, ATTRIBUTION.md, `licenses/craft-i18n-language-data/`; `docs/scorecard.md` regenerated.
 
 ## Tests
-TESTS_PLACEHOLDER
+Runs use the brief's variables (`CRAFT_I18N_DIR`, `CRAFT_FONTS_DIR` at cc9269c, `TMPDIR=/dev/shm/pt`). All pass but
+the two known container-only failures.
+- engine `type_spell_cmds::lang::tests` (6): colour flagged in en-US and not en-GB, color the other way, first
+  suggestion "color", `suggest` with `language` (guarded on craft-proof's embedded British dictionary; it ran);
+  a run without a language is en-US, a Japanese run and a `zxx` run are not checked; user words (also with `'s`) and
+  Ignore All in every language; a Dutch `nl_NL.aff/.dic` in `type.dictionariesFolder` flags "fietz" (suggestion
+  "fiets") in an nl-NL run, its words are still wrong in an en-US run, clearing the folder reloads, an unchanged
+  folder reloads nothing; English always has a dictionary, `zxx`/`x-none`/`qaa-QM` none, the Hunspell names;
+  Change All takes the checker's words (`brwon-brwon`, `brwon's`, `brwon`) and undoes in one step. The upstream
+  `type_spell_cmds::tests` (13, Actions recording among them) unchanged and green: 19 of 19.
+- Whole engine suite (`nextest --profile ci -j 4 -p photocraft-engine --lib --tests`): 5073 run, 5072 passed, 26
+  skipped, 1 failed: the known container-only `legacy_pigment_render::tests::cancelling_the_open_stops_the_smart_filters`
+  (fails alone too; B4, F2 and A2 recorded it). `prefs_usage` (engine it) and automation `workspace` tests: 167
+  passed. Panic hunt (`--test panic_hunt -- --ignored`): ok.
+- ui-egui `pigment_character_tests` (+2): Check Spelling lists only the American "colour" of a layer with an en-US
+  and an en-GB word, with its language and "color" first; a Danish `da_DK` dictionary in the folder (set with
+  `prefs.set`) takes "(no dictionary)" off Danish (Japanese keeps it), a Danish run is checked against it ("cykle"),
+  emptying the folder brings the mark back. `prefs_ui::fields::pigment_tests::type_shows_the_dictionaries_folder`.
+  Whole suite (`nextest --profile ci -j 3 -p photocraft-ui-egui --features photocraft-io/heif --lib --bins
+  --tests`): 3882 run, 3880 passed, 6 skipped, 2 failed: my first spelling test (it assumed `type.create` gives the
+  interface language, which only the Type tool does; fixed, rerun with the related tests: 35 of 35) and the known
+  container-only `ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text` (after `drop_caches` all 31
+  `ai_assistant` tests pass).
+- Checks: `cargo fmt --all -- --check`, `cargo clippy -p photocraft-engine -p photocraft-automation -p
+  photocraft-ui-egui --all-targets -- -D warnings`, `python3 scripts/pigment-rebrand.py --check`, `cargo xtask
+  scorecard` (regenerated: settings 10 of 204; `--check` then clean), `cargo xtask layers`, `cargo xtask
+  panel-commands`, `cargo nextest -p xtask` (108 passed): all OK. No catalogue row, so no `xtask parity`.
+
+## Commits (pushed to `claude/pigment-photocraft`; CI on the last push not waited for)
+- `3e2966eb` Pigment Check Spelling in each run's language (B8), engine: craft-proof through the facade,
+  type.dictionariesFolder, has_dictionary for the language list
+- `a418c297` Pigment spelling dictionaries in the Character panel's language list (B8), interface and docs
 
 ## Spec rows
 - Row 7 (spelling): done — per-run language through craft-proof, the dictionaries folder, the engine helper for
