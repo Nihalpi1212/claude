@@ -340,7 +340,7 @@ pub const LIST_NUMBER_STYLES: [&str; 5] = ["decimal", "lowerAlpha", "upperAlpha"
 /// A paragraph's list settings: Photoshop's Paragraph panel list controls. The JSON shape is
 /// `type.setStyle`'s `"list"` value: `{"type":"bullet|number","marker","start","level"}`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(from = "ListStyleFile")]
 pub struct ListStyle {
     #[serde(rename = "type")]
     pub kind: ListKind,
@@ -350,6 +350,31 @@ pub struct ListStyle {
     pub start: u32,
     /// Nesting level, 0 (top) ..= 8.
     pub level: u8,
+}
+
+/// A list as a document holds it, before [`ListStyle`] brings `start` and `level` into range: a
+/// hand-edited or damaged file can hold any number there, which the commands never write.
+#[derive(Deserialize)]
+#[serde(default)]
+struct ListStyleFile {
+    #[serde(rename = "type")]
+    kind: ListKind,
+    marker: String,
+    start: u32,
+    level: u8,
+}
+
+impl Default for ListStyleFile {
+    fn default() -> Self {
+        let l = ListStyle::default();
+        Self { kind: l.kind, marker: l.marker, start: l.start, level: l.level }
+    }
+}
+
+impl From<ListStyleFile> for ListStyle {
+    fn from(f: ListStyleFile) -> Self {
+        Self { kind: f.kind, marker: f.marker, start: f.start.min(Self::MAX_START), level: f.level.min(Self::MAX_LEVEL) }
+    }
 }
 
 impl ListStyle {

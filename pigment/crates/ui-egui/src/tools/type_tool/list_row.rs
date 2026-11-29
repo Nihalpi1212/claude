@@ -93,7 +93,7 @@ pub(super) fn list_row(app: &mut PhotocraftApp, ui: &mut egui::Ui) {
         dispatch(app, json!({"type": kind, "marker": marker}));
     } else if let Some(n) = start.filter(|n| n.round() as u32 != list.start) {
         dispatch(app, json!({"type": kind, "start": n.round().clamp(0.0, f64::from(ListStyle::MAX_START)) as u32}));
-    } else if let Some(n) = level.filter(|n| n.round() as u8 != list.level + 1) {
+    } else if let Some(n) = level.filter(|n| n.round() as u8 != list.level.saturating_add(1)) {
         dispatch(app, json!({"type": kind, "level": (n.round().clamp(1.0, f64::from(ListStyle::MAX_LEVEL) + 1.0) as u8) - 1}));
     }
 }

@@ -47,3 +47,16 @@ fn defaults_are_photoshops() {
     assert!(t.fractional_widths && !t.system_layout);
     assert_eq!(ListStyle::new(ListKind::Bullet).marker, "\u{2022}");
 }
+
+/// Review BT: a document's list start and level past the commands' ranges (a hand-edited or
+/// damaged file) are brought into range when read, so no reader computes a level + 1 that
+/// overflows or a Roman numeral from a start of billions.
+#[test]
+fn a_list_out_of_range_reads_in_range() {
+    let l: ListStyle = serde_json::from_value(json!({"type": "number", "marker": "upperRoman", "start": 4_000_000_000u32, "level": 255})).unwrap();
+    assert_eq!((l.start, l.level), (ListStyle::MAX_START, ListStyle::MAX_LEVEL));
+    let l: ListStyle = serde_json::from_value(json!({"type": "bullet"})).unwrap();
+    assert_eq!(l, ListStyle::new(ListKind::Bullet));
+    let p: ParagraphStyle = serde_json::from_value(json!({"list": {"start": 7, "level": 3}})).unwrap();
+    assert_eq!(p.list, Some(ListStyle { start: 7, level: 3, ..ListStyle::new(ListKind::Bullet) }));
+}
