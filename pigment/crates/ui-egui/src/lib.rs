@@ -375,6 +375,8 @@ pub struct PhotocraftApp {
     pub(crate) move_distance: Option<move_distance::Cache>,
     /// Pigment: smart guide spacing, the neighbour boxes of the last Move drag (`canvas::snap_spacing`).
     pub(crate) snap_spacing: Option<canvas::snap_spacing::Cache>,
+    /// Pigment: the open Filter › Lens Correction workspace (`dialogs::lens_correction_ui`).
+    pub(crate) lens_correction: Option<dialogs::lens_correction_ui::LensApp>,
     /// Object Selection › Object Finder: the hover preview (`object_finder`).
     pub(crate) object_finder: Option<object_finder::Finder>,
     /// A blend mode hovered in the Layers panel, shown live (`blend_preview`).

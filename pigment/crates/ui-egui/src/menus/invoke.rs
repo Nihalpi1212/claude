@@ -234,6 +234,10 @@ fn invoke_shell_commands(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str,
     if let Some(r) = crate::wide_angle_ui::menu(app, ctx, id, params) {
         return Some(r);
     }
+    // Pigment: Lens Correction workspace
+    if let Some(r) = crate::dialogs::lens_correction_ui::menu(app, ctx, id, params) {
+        return Some(r);
+    }
     if let Some(profile) = proof_preset(id) {
         // View › Proof Setup presets: set the proof profile and turn Proof Colors on.
         return Some(app.run("view.proofSetup", json!({"profile": profile})).and_then(|_| app.run("view.proofColors", json!({"on": true}))));

@@ -473,6 +473,7 @@ pub(crate) const TAKERS: &[fn(&mut PhotocraftApp, &egui::Context)] = &[
     liquify_ui::take,
     gallery_ui::take,
     wide_angle_ui::take,
+    lens_correction_ui::take, // Pigment: Lens Correction workspace
     vp_ui::take,
     camera_raw_ui::take,
     new_doc_ui::take,
@@ -804,6 +805,7 @@ pub(crate) mod migrate_presets_ui;
 pub(crate) mod pattern_fill_ui;
 pub mod preset_group_prompt;
 // Pigment: Preset Manager for every kind (P1a)
+pub(crate) mod lens_correction_ui;
 pub mod missing_fonts_ui; // Pigment (B7)
 pub mod paragraph_size_ui; // Pigment (B6)
 pub mod preset_manager_ui;
@@ -825,7 +827,7 @@ mod tests;
 pub mod tiff_options_ui;
 pub mod type_paragraph_dialogs; // Pigment (B5)
 pub mod vp_ui;
-pub mod wide_angle_ui;
+pub mod wide_angle_ui; // Pigment: Lens Correction workspace
 
 /// Confirm and cancel a dialog from a test, on the app's own context.
 #[cfg(test)]
