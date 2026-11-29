@@ -135,7 +135,7 @@ pub(crate) fn locator(app: &PhotocraftApp) -> Option<DialogId> {
     }
     let id = app.framework.dialogs.stack().top()?;
     let key = app.framework.dialogs.get_by_id::<HostedParamDialog>(id)?.key()?;
-    (shows(key) && !crate::blur_pins::handles(key)).then_some(id)
+    (shows(key) && !crate::blur_pins::handles(key) && !crate::dialogs::path_blur_ui::handles(key)).then_some(id) // Pigment: Path Blur (B11)
 }
 
 /// Centre the top dialog's preview pane on document point `point`, clamped to the image, as a click on the image

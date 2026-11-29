@@ -769,6 +769,7 @@ pub(super) mod filter_preview_ui;
 pub(super) mod filter_preview_worker;
 pub(crate) mod format_prompts;
 pub(crate) mod gallery_fx_ui;
+// Pigment: Path Blur on the image (PORTS-B B11)
 pub mod gallery_ui;
 pub(crate) mod guide_edit;
 pub mod guide_layout_ui;
@@ -776,6 +777,7 @@ pub mod history_options_ui;
 pub(crate) mod image_processor_ui;
 pub mod jpeg_options_ui;
 pub mod layer_picker;
+pub(crate) mod path_blur_ui;
 // Pigment: File Info's tabs (F1)
 pub(crate) mod file_info_ui;
 pub mod layer_style;

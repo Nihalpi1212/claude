@@ -168,7 +168,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 |---|---|---|---|
 | Show › Smart Guides: equal spacing | Done | Done in 0.6: a moved layer snaps to equal gaps (after, before or between two layers) and the gaps show labelled | B9 |
 | Blur Gallery: Effects (Bokeh), Motion Effects, Noise | Partial | Done in 0.6: Light Bokeh, Bokeh Color and Light Range; Strobe Strength, Flashes and Flash Duration; Uniform, Gaussian or Grain noise with Amount, Size, Roughness, Color, Highlights and Monochromatic | B10 |
-| Blur Gallery: Path Blur | Partial | Partial: a parameter dialog, no path editing on the canvas | B11 |
+| Blur Gallery: Path Blur | Partial | Done in 0.6: paths drawn and edited on the image (points, curve handles, corners, several paths), End Point Speed arrows, Edit Blur Shapes, Centered Blur and Basic Blur or Rear Sync Flash | B11 |
 | Lens Correction: tools | Partial | Missing | B12 |
 | Lens Correction: Custom tab (Fix Green/Magenta Fringe) | Done | Partial | B12 |
 | Lens Correction: Preview, Show Grid, grid size and colour | Done | Partial: no grid | B12 |

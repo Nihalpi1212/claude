@@ -23,8 +23,9 @@ fn has_bokeh(command: &str) -> bool {
     matches!(command, "filter.blurGallery.tiltShift" | "filter.blurGallery.irisBlur" | "filter.blurGallery.fieldBlur")
 }
 
-/// The row keys after which the effect sections go: the blur's own canvas row (pins; Path Blur's paths).
-const ANCHORS: [&str; 2] = ["pins", "paths"];
+/// The row keys after which the effect sections go: the blur's own canvas row (pins; Path Blur's paths and its
+/// Centered Blur and Flash rows after them, package B11).
+const ANCHORS: [&str; 4] = ["pins", "paths", "centered", "mode"];
 
 /// One effect row: its key, its label and its unit.
 struct Row {

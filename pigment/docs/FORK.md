@@ -1763,6 +1763,48 @@ the spin strobe), ported into `crates/algo/src/gallery/effects.rs` (new; tests i
 | `crates/ui-egui/src/dialogs/filter_dialog/rows.rs` | `custom_rows`: `gallery_fx_ui::arrange(command, params)` after the match |
 | `crates/ui-egui/src/dialogs/filter_dialog.rs` | `scale_preview_params`: `gallery_fx_ui::scale_for_proxy` beside `blur_pins::scale_for_proxy` |
 
+### Blur Gallery: Path Blur on the image
+
+PORTS-B B11 (row 24). Upstream's Path Blur was a parameter dialog (`gaps.md` G7: "Path Blur (#1759) is still a
+parameter dialog"), and the framework's Blur Gallery pins have no Path kind.
+- **On the image** (`crates/ui-egui/src/dialogs/path_blur_ui.rs`, new; tests in `path_blur_ui/tests.rs`):
+  `PathBlurOverlay`, a Pigment canvas control modelled on the framework's `BlurPinsOverlay`, shown over the canvas
+  while the Path Blur dialog is the top dialog. A click on the image adds a point to the path being drawn or starts
+  a new path (up to 16 paths of 64 points), a drag from the click pulls out the point's curve handles, a
+  double-click on a point ends the path, ⌥-click toggles a corner; points, handles (mirrored unless ⌥ is held at the
+  press) and whole paths drag. The selected path shows an arrow at each end: dragging it sets that end's speed (End
+  Point Speed). With Edit Blur Shapes checked, red arrows set the blur's direction at each end.
+- **The dialog**: the path row (the selected path's Speed and Taper, Edit Blur Shapes, Delete Path, End Path, the
+  hints) takes the place of the flat Speed, Taper and start/end rows and passes the canvas presses through the modal
+  dialog, as the pins' panel does. Then Centered Blur and Flash (Basic Blur, Rear Sync Flash), then B10's Motion
+  Effects and Noise. The paths live in the dialog field `paths` in the command's shape; the row's own `selected`,
+  `pathDrawing` and `editShapes` ride along in the params (the engine ignores them). The preview proxy scales the
+  per-path speeds and end speeds (upstream scaled only the flat `speed`).
+- **The algorithm** (`crates/algo/src/gallery/effects/path_fx.rs`, new, a child of B10's `effects`): the extras
+  ride on B10's wrapper, `GalleryFx.path: Option<PathExtras { centered, mode, paths: [PathShape { knots,
+  end_speeds, end_shapes }] }>`, so `BlurPath` and `FilterParams::PathBlur` stay upstream's. Knots are cubic
+  curves (flattened, 2048 pieces at most); End Point Speed replaces the path's speed, linear along the path, Taper
+  still applying; the blur shapes bend the direction over each half of the path; Centered Blur off samples the
+  whole length behind the pixel (as the JavaScript Pigment did); Rear Sync Flash gives the sample at the leading end
+  of the blur half of the result. The strobe and the noise follow the same flow. With default extras the output is
+  `gallery::path`'s bit for bit, and the halo covers the end speeds (the full length when not centred).
+- **The engine** (`crates/engine/src/gallery_fx_params/path.rs`, new): `pathBlur` takes `centered` (or the
+  JavaScript Pigment's `centeredBlur`) and `mode` (`basic`, `rearSyncFlash`), and in each `paths` object `knots`
+  (`[{"anchor","in","out"}]`, fractions of the bounds), `endSpeeds` and `endShapes`; everything clamped (64 knots,
+  16 paths with extras, speeds 0–500, points within ±10 bounds). The knots' anchors become the path's points, so a
+  path of corner knots is the plain Path Blur, and the wrapper is built only when an extra changes the blur.
+- PSD: Pigment-native only, as B10 (no Blur Gallery entry in the smart-filter map).
+
+| Upstream file | Hook |
+|---|---|
+| `crates/algo/src/lib.rs` | the `GalleryFx` arm of `halo_ext` calls `gallery::effects::halo(fx)`; the `pub use` of the path types |
+| `crates/engine/src/filters_ext.rs` | `centered` and `mode` appended to the `pathBlur` notation |
+| `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod path_blur_ui;` |
+| `crates/ui-egui/src/dialogs/filter_dialog/rows.rs` | `custom_rows`: the `path_blur_ui::PATH` arm |
+| `crates/ui-egui/src/canvas/document_display.rs` | `canvas_controls`: `path_blur_ui::overlay(app, ui, rect)` after `blur_pins::overlay` |
+| `crates/ui-egui/src/dialogs/filter_preview_ui.rs` | `locator`: not for Path Blur (the image is the overlay's) |
+| `crates/ui-egui/src/dialogs/filter_dialog.rs` | `scale_preview_params`: `path_blur_ui::scale_for_proxy` beside B10's |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):

@@ -63,6 +63,8 @@ pub(crate) fn custom_rows(app: &mut PhotocraftApp, command: &str, params: &mut V
         RADIAL_BLUR => radial_blur(params),
         // Pigment: HDR Toning's Preset row and Method menu
         super::pigment::HDR_TONING => super::pigment::hdr_toning(app, params),
+        // Pigment: Path Blur's paths on the image (B11)
+        crate::dialogs::path_blur_ui::PATH => crate::dialogs::path_blur_ui::rows(app, params),
         _ if crate::blur_pins::handles(command) => {
             if let Some((kind, bounds, start)) = crate::blur_pins::initial(app, command) {
                 params.push(crate::blur_pins::blur_row(kind, bounds, start));

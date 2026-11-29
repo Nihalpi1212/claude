@@ -1190,6 +1190,7 @@ fn scale_preview_params(command: &str, params: &mut Value, k: u32) {
     if command.starts_with("filter.blurGallery.") {
         crate::blur_pins::scale_for_proxy(params, k);
         crate::dialogs::gallery_fx_ui::scale_for_proxy(command, params, k); // Pigment: Blur Gallery noise size (B10)
+        crate::dialogs::path_blur_ui::scale_for_proxy(command, params, k); // Pigment: Path Blur speeds (B11)
     }
 }
 
