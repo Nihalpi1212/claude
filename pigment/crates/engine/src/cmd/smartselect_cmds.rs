@@ -5,10 +5,10 @@
 
 use std::borrow::Cow;
 
-use photocraft_algo::matting::{self, RefineParams};
+use photocraft_algo::matting::{self, RefineMode, RefineParams}; // Pigment: RefineMode (B14)
 use photocraft_algo::segment::{Sampler, SurfaceSampler, focus, grabcut, quick, subject};
 use photocraft_algo::selection::{Region, SelectionMode, combine_region};
-use photocraft_doc::{Document, Layer, LayerContent, LayerId, LayerMask};
+use photocraft_doc::{Document, Layer, LayerContent, LayerId}; // Pigment: LayerMask moved with the output block (B14)
 use photocraft_geom::Rect;
 use serde_json::{Value, json};
 
@@ -119,7 +119,8 @@ fn points(p: &Value) -> Vec<(f32, f32)> {
 
 /// Auto-Enhance for Quick Selection: a light edge refinement that flows the edge towards image
 /// edges and removes blockiness.
-const ENHANCE: RefineParams = RefineParams { radius: 4.0, smart_radius: true, smooth: 15.0, feather: 0.0, contrast: 25.0, shift_edge: 0.0 };
+const ENHANCE: RefineParams =
+    RefineParams { radius: 4.0, smart_radius: true, smooth: 15.0, feather: 0.0, contrast: 25.0, shift_edge: 0.0, mode: RefineMode::Color }; // Pigment: mode (B14)
 
 /// Expands a selection around sampled points using image gradients, optionally enhancing edges.
 fn quick_selection(s: &mut Session, p: &Value) -> Result<Value> {
@@ -479,6 +480,9 @@ fn select_subject(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn focus_area(s: &mut Session, p: &Value) -> Result<Value> {
+    if focus_more::has_new_keys(p) {
+        return focus_more::run(s, p); // Pigment: Auto, Soften Edge and Output To (B14)
+    }
     let (range, noise) = (f(p, "range", 0.5).clamp(0.0, 1.0), f(p, "noise", 0.0).clamp(0.0, 1.0));
     let region = with_sampler(s, b(p, "sampleAllLayers", true), |smp, doc| focus::focus_area(smp, doc.bounds(), range, noise))?;
     apply(s, "Focus Area", region.as_ref(), mode(p, "replace"))
@@ -492,6 +496,7 @@ fn refine_params(p: &Value) -> RefineParams {
         feather: f(p, "feather", 0.0).clamp(0.0, 1000.0),
         contrast: f(p, "contrast", 0.0).clamp(0.0, 100.0),
         shift_edge: f(p, "shiftEdge", 0.0).clamp(-100.0, 100.0),
+        mode: RefineMode::Color, // Pigment: set by refine_edge (B14)
     }
 }
 
@@ -555,7 +560,7 @@ fn refine_strokes(p: &Value) -> Result<Vec<matting::EdgeStroke>> {
 /// `newLayerWithMask` (as Photoshop does). New-layer outputs hide the source layer; new-document
 /// outputs leave the source document untouched.
 fn refine_edge(s: &mut Session, p: &Value) -> Result<Value> {
-    let params = refine_params(p);
+    let params = RefineParams { mode: focus_more::refine_mode(p)?, ..refine_params(p) }; // Pigment: refineMode (B14)
     let strokes = refine_strokes(p)?;
     let decontaminate = b(p, "decontaminate", false);
     let amount = f(p, "amount", 100.0).clamp(0.0, 100.0);
@@ -584,72 +589,10 @@ fn refine_edge(s: &mut Session, p: &Value) -> Result<Value> {
         let brush = matting::EdgeBrush::new(&strokes, doc.bounds());
         matting::refine_surface(smp, sel, doc.bounds(), &params, brush.as_ref()).map_err(|e| EngineError::Other(e.to_string()))
     })??;
-    let d = s.active().ok_or(EngineError::NoDocument)?;
-    let active = d.active_layer.filter(|id| d.doc.layer(*id).is_some());
-    match output.as_str() {
-        "selection" => {
-            let selected = s.edit("Select and Mask", |doc, _| {
-                doc.selection = region.clone();
-                Ok(doc.selection.is_some())
-            })?;
-            Ok(json!({ "output": output, "selected": selected }))
-        }
-        "layerMask" => {
-            let id = active.ok_or_else(|| EngineError::Other("no active layer".into()))?;
-            s.edit("Select and Mask", |doc, _| {
-                let surface = region.clone().unwrap_or_else(|| photocraft_raster::Surface::new(photocraft_color::PixelFormat::GRAY8));
-                crate::extra_cmds::background_to_layer_for_mask(doc, id);
-                let existing = doc.layer(id).and_then(|l| l.mask.as_ref()).cloned().unwrap_or_else(LayerMask::reveal_all);
-                doc.layer_mut(id).ok_or(EngineError::NoLayer(id))?.mask = Some(LayerMask { surface, ..existing });
-                doc.selection = None;
-                Ok(())
-            })?;
-            Ok(json!({ "output": output, "layer": id.0, "selected": false }))
-        }
-        _ => {
-            let id = active.ok_or_else(|| EngineError::Other("no active layer".into()))?;
-            let src_layer = d.doc.layer(id).ok_or(EngineError::NoLayer(id))?;
-            let src = src_layer.surface().ok_or_else(|| {
-                EngineError::Other(format!("the active layer is {} {} layer without pixels", src_layer.content.article(), src_layer.content.kind_name()))
-            })?;
-            let name = d.doc.copy_name(&src_layer.name);
-            let empty = photocraft_raster::Surface::new(photocraft_color::PixelFormat::GRAY8);
-            let reg = region.as_ref().unwrap_or(&empty);
-            let pixels = if decontaminate { matting::decontaminate_surface(src, reg, params.radius, amount) } else { src.clone() };
-            let with_mask = matches!(output.as_str(), "newLayerWithMask" | "newDocumentWithMask");
-            let (content, mask) = if with_mask {
-                (pixels, Some(LayerMask { surface: reg.clone(), ..LayerMask::reveal_all() }))
-            } else {
-                (matting::masked_copy_surface(&pixels, reg, reg.content_bounds()), None)
-            };
-            if output.starts_with("newDocument") {
-                // Same canvas, colour mode, depth and profile, so the pixels need no conversion.
-                let mut doc = Document::new("Untitled", d.doc.size, d.doc.mode, d.doc.depth);
-                doc.resolution_dpi = d.doc.resolution_dpi;
-                doc.icc_profile = d.doc.icc_profile.clone();
-                doc.color_table = d.doc.color_table.clone();
-                doc.duotone = d.doc.duotone.clone();
-                let mut layer = Layer::new(src_layer.name.clone(), LayerContent::Raster(content));
-                layer.mask = mask;
-                let layer_id = layer.id;
-                doc.layers.push(layer);
-                let i = s.add_document(doc, None);
-                return Ok(json!({ "output": output, "document": i, "layer": layer_id.0, "selected": false }));
-            }
-            let new_id = s.edit("Select and Mask", |doc, act| {
-                let mut layer = Layer::new(name, LayerContent::Raster(content));
-                layer.mask = mask;
-                let nid = doc.insert_above(Some(id), layer);
-                if let Some(l) = doc.layer_mut(id) {
-                    l.visible = false;
-                }
-                doc.selection = None;
-                *act = Some(nid);
-                Ok(nid)
-            })?;
-            Ok(json!({ "output": output, "layer": new_id.0, "selected": false }))
-        }
-    }
+    // Pigment: the output block moved, unchanged, to `output::output` for Focus Area (B14).
+    output::output(s, "Select and Mask", &output, region, |src, reg| {
+        if decontaminate { matting::decontaminate_surface(src, reg, params.radius, amount) } else { src.clone() }
+    })
 }
 
 macro_rules! spec {
@@ -689,7 +632,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "select.refineEdge",
             "Refine Edge",
             [],
-            r##"{"radius":px=0,"smartRadius":bool=false,"smooth":0..100=0,"feather":px=0,"contrast":0..100=0,"shiftEdge":-100..100=0,"decontaminate":bool=false,"amount":0..100=100,"output":"selection|layerMask|newLayer|newLayerWithMask|newDocument|newDocumentWithMask"="selection","sampleAllLayers":bool=false,"refineStrokes":[{"points":[[x,y],…],"size":px=30,"mode":"add|subtract"="add"},…]=[],"edits":[{"tool":"quick","points":[[x,y],…],"size":px=30,"mode":"add|subtract"="add","sampleAllLayers":bool=false} | {"tool":"brush","points":[[x,y],…],"size":px=30,"hardness":0..100=100,"mode":"add|subtract"="add"} | {"tool":"lasso","points":[[x,y],…≥3],"mode":"add|subtract"="add"} | {"tool":"object","rect":[x,y,w,h] | "point":[x,y],"mode":"add|subtract"="add","sampleAllLayers":bool=false} | {"tool":"subject","mode":"replace|add|subtract"="replace","sampleAllLayers":bool=true} | {"tool":"clear"} | {"tool":"invert"},…]=[]} (refineStrokes: the Refine Edge Brush, in painting order: add refines the painted area from the image, subtract keeps the original edge there; edits: the workspace's Quick Selection, Brush, Lasso, Object Selection, Select Subject, Clear Selection and Invert, applied in order to the selection before its edge is refined)"##,
+            r##"{"radius":px=0,"smartRadius":bool=false,"smooth":0..100=0,"feather":px=0,"contrast":0..100=0,"shiftEdge":-100..100=0,"decontaminate":bool=false,"amount":0..100=100,"refineMode":"color|object"="color","output":"selection|layerMask|newLayer|newLayerWithMask|newDocument|newDocumentWithMask"="selection","sampleAllLayers":bool=false,"refineStrokes":[{"points":[[x,y],…],"size":px=30,"mode":"add|subtract"="add"},…]=[],"edits":[{"tool":"quick","points":[[x,y],…],"size":px=30,"mode":"add|subtract"="add","sampleAllLayers":bool=false} | {"tool":"brush","points":[[x,y],…],"size":px=30,"hardness":0..100=100,"mode":"add|subtract"="add"} | {"tool":"lasso","points":[[x,y],…≥3],"mode":"add|subtract"="add"} | {"tool":"object","rect":[x,y,w,h] | "point":[x,y],"mode":"add|subtract"="add","sampleAllLayers":bool=false} | {"tool":"subject","mode":"replace|add|subtract"="replace","sampleAllLayers":bool=true} | {"tool":"clear"} | {"tool":"invert"},…]=[]} (refineStrokes: the Refine Edge Brush, in painting order: add refines the painted area from the image, subtract keeps the original edge there; edits: the workspace's Quick Selection, Brush, Lasso, Object Selection, Select Subject, Clear Selection and Invert, applied in order to the selection before its edge is refined)"##,
             has_selection_or_mask,
             refine_edge
         ),
@@ -697,12 +640,17 @@ pub fn specs() -> Vec<CommandSpec> {
             "select.focusArea",
             "Focus Area…",
             ["Select"],
-            r##"{"range":0..1=0.5,"noise":0..1=0,"sampleAllLayers":bool=true,"mode":"replace|add|subtract|intersect"="replace"}"##,
+            r##"{"range":0..1=0.5,"noise":0..1=0,"sampleAllLayers":bool=true,"mode":"replace|add|subtract|intersect"="replace","autoRange":bool=false,"autoNoise":bool=false,"softenEdge":bool=false,"output":"selection|layerMask|newLayer|newLayerWithMask|newDocument|newDocumentWithMask"="selection"} (autoRange, autoNoise: picked from the image, and the reply gives the range and noise used; softenEdge: a one-pixel softer rim; output: as Select and Mask's, new layers hiding the source)"##, // Pigment: Auto, Soften Edge, Output To (B14)
             has_doc,
             focus_area
         ),
     ]
 }
+
+mod focus_more; // Pigment: Focus Area's Auto, Soften Edge and Output To, refineMode (B14)
+#[cfg(test)]
+mod focus_more_tests;
+mod output; // Pigment: refine_edge's output block, shared with Focus Area (B14) // Pigment (B14)
 
 #[cfg(test)]
 mod object_hard_edge_tests;

@@ -38,23 +38,33 @@ pub fn sharpness(img: &super::RgbImage, noise: f32) -> Vec<f32> {
     e.iter().map(|v| ((v / p99.max(1e-6)).min(1.0) - floor).max(0.0) / (1.0 - floor).max(1e-3)).collect()
 }
 
+mod auto; // Pigment: Auto range and noise (B14)
+pub use auto::{Noise, Picked, Threshold, estimate_noise, range_of, threshold_of}; // Pigment (B14)
+
 /// Focus Area selection over `canvas`.
 pub fn focus_area(sampler: &dyn Sampler, canvas: Rect, range: f32, noise: f32) -> Option<Region> {
+    focus_area_with(sampler, canvas, Threshold::Range(range), Noise::Level(noise)).0 // Pigment (B14)
+}
+
+/// Pigment (B14): [`focus_area`] with Auto range and noise, and the range and noise it used.
+pub fn focus_area_with(sampler: &dyn Sampler, canvas: Rect, threshold: Threshold, noise: Noise) -> (Option<Region>, Picked) {
+    let unpicked = Picked { range: if let Threshold::Range(r) = threshold { r } else { 0.5 }, noise: if let Noise::Level(n) = noise { n } else { 0.0 } };
     if canvas.width() < 4 || canvas.height() < 4 {
-        return None;
+        return (None, unpicked);
     }
     let step = super::scale_for(canvas, WORK_PX);
     let img = sampler.rgb_scaled(canvas, step);
     let (w, h) = (img.w, img.h);
-    let s = sharpness(&img, noise);
-    let t = 0.05 + 0.9 * (1.0 - range.clamp(0.0, 1.0)).powi(2);
+    let (s, noise) = auto::sharpness_for(&img, noise); // Pigment (B14)
+    let (t, range) = auto::threshold_for(&s, threshold); // Pigment (B14)
+    let picked = Picked { range, noise };
     let bin: Vec<f32> = s.iter().map(|v| if *v >= t { 1.0 } else { 0.0 }).collect();
     let r = (w.min(h) / 50).max(2);
     let smooth = guided_filter_color(&img, &bin, r, 1e-2);
     let mask: Vec<bool> = smooth.iter().map(|v| *v >= 0.5).collect();
     let mask = clean_mask(&mask, w, h, 0.05, 0.02);
     if !mask.iter().any(|v| *v) {
-        return None;
+        return (None, picked);
     }
     // Soft upsampling: bilinear field, steepened to about a working pixel of transition.
     let field: Vec<f32> = mask.iter().zip(&smooth).map(|(m, v)| if *m { v.clamp(0.5, 1.0) } else { v.clamp(0.0, 0.5) }).collect();
@@ -82,5 +92,5 @@ pub fn focus_area(sampler: &dyn Sampler, canvas: Rect, range: f32, noise: f32) -
     }
     #[cfg(target_arch = "wasm32")]
     out.chunks_mut(fw).enumerate().for_each(|(y, o)| row(y, o));
-    super::trim_region(Region { bbox: canvas, mask: out })
+    (super::trim_region(Region { bbox: canvas, mask: out }), picked)
 }

@@ -41,11 +41,14 @@ pub struct RefineParams {
     /// moves only soft borders and a hard edge stays put (measured against the reference
     /// application: the fit holds within ±0.05 in log-odds at feathers of 2, 5 and 10 px).
     pub shift_edge: f32,
+    /// Pigment: Refine Mode (Color Aware or Object Aware, [`object_aware`]). Color Aware is the
+    /// refinement above, unchanged.
+    pub mode: RefineMode,
 }
 
 impl Default for RefineParams {
     fn default() -> Self {
-        Self { radius: 0.0, smart_radius: false, smooth: 0.0, feather: 0.0, contrast: 0.0, shift_edge: 0.0 }
+        Self { radius: 0.0, smart_radius: false, smooth: 0.0, feather: 0.0, contrast: 0.0, shift_edge: 0.0, mode: RefineMode::Color }
     }
 }
 
@@ -75,7 +78,7 @@ impl RefineParams {
     pub fn halo(&self) -> i32 {
         let edge = if self.uses_image() {
             let g = self.gf_radius() as i32;
-            (self.radius.ceil() as i32).max(2 * g + if self.smart_radius { g + 1 } else { 0 })
+            (self.radius.ceil() as i32).max(2 * g + if self.smart_radius { g + 1 } else { 0 }).max(object_aware::halo(self)) // Pigment: Object Aware's window (B14)
         } else {
             0
         };
@@ -231,6 +234,9 @@ pub fn morph(src: &[f32], w: usize, h: usize, r: usize, grow: bool) -> Vec<f32> 
 
 mod brush;
 mod morphology;
+pub mod object_aware; // Pigment: Select and Mask's Object Aware (B14)
+
+pub use object_aware::RefineMode; // Pigment (B14)
 
 pub use brush::{EdgeBrush, EdgeStroke, MAX_SWEPT_AREA, SIZE_RANGE as BRUSH_SIZE_RANGE, brush_surface, painted_tiles, stroke_area, swept_area};
 
@@ -330,7 +336,8 @@ fn refine_buffer_with(img: Option<&RgbImage>, m: &[f32], w: usize, h: usize, p: 
         if any {
             let dist = edt(&boundary, w, h);
             let r = p.gf_radius();
-            let q = guided_filter_color(img, m, r, EPS);
+            // Pigment: Object Aware (B14); Color Aware is upstream's guided filter.
+            let q = if p.mode == RefineMode::Object { object_aware::estimate(img, m, &dist, p) } else { guided_filter_color(img, m, r, EPS) };
             let widths = p.smart_radius.then(|| edge_width(img, r));
             for i in 0..w * h {
                 let reff = match &widths {
@@ -1129,8 +1136,10 @@ mod tests {
         let mut mask = Surface::new(PixelFormat::GRAY8);
         mask.fill_rect(Rect::new(-3, 4, 310, 210), &[1.0]);
         mask.fill_rect(Rect::new(64, 50, 130, 90), &[0.25]);
-        for params in [RefineParams::default(), RefineParams { radius: 4.0, smart_radius: true, smooth: 10.0, feather: 2.0, contrast: 20.0, shift_edge: -15.0 }]
-        {
+        for params in [
+            RefineParams::default(),
+            RefineParams { radius: 4.0, smart_radius: true, smooth: 10.0, feather: 2.0, contrast: 20.0, shift_edge: -15.0, ..Default::default() },
+        ] {
             let dense = refine_mask(&sampler, &surface_reader(&mask), mask.content_bounds(), canvas, &params).expect("dense");
             let sparse = refine_surface(&sampler, &mask, canvas, &params, None).expect("allocation").expect("sparse");
             assert_eq!(sparse.to_interleaved(canvas), region_surface(&dense).to_interleaved(canvas));
