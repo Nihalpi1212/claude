@@ -100,7 +100,13 @@ fn row_param(key: &str) -> Option<Param> {
         _ => return None,
     };
     let p = Param::new(key, label, kind);
-    let p = if key == "scriptDensity" { p.decimals(1) } else if matches!(key, "scriptAlignment" | "scriptSymmetry" | "scriptFit" | "randomRotate" | "spiralRotate") { p } else { p.decimals(0) };
+    let p = if key == "scriptDensity" {
+        p.decimals(1)
+    } else if matches!(key, "scriptAlignment" | "scriptSymmetry" | "scriptFit" | "randomRotate" | "spiralRotate") {
+        p
+    } else {
+        p.decimals(0)
+    };
     Some(match unit {
         Some(u) => p.unit(u),
         None => p,

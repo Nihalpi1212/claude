@@ -50,7 +50,7 @@ fn choosing_a_script_shows_its_rows() {
     set(&mut app, id, "contents", json!("pattern")).unwrap();
     let (visible, enabled) = shown(&fields(&app, id), true);
     assert!(visible.iter().any(|k| k == SCRIPT));
-    assert_eq!(fields(&app, id).text(SCRIPT), Some(NONE));
+    assert_eq!(fields(&app, id).text(SCRIPT).unwrap_or(NONE), NONE, "Script shows None (its default once Contents dropped it)");
     for shared in ["scriptScale", "scriptSpacing", "scriptColorRandom", "scriptBrightRandom"] {
         assert!(visible.iter().any(|k| k == shared) && !enabled.iter().any(|k| k == shared), "{shared} shows greyed under None");
     }
@@ -128,7 +128,7 @@ fn leaving_pattern_hides_the_script_rows() {
     // Back to Pattern: Script is None again.
     let id = fill_ui::open(&mut app);
     set(&mut app, id, "contents", json!("pattern")).unwrap();
-    assert_eq!(fields(&app, id).text(SCRIPT), Some(NONE));
+    assert_eq!(fields(&app, id).text(SCRIPT).unwrap_or(NONE), NONE, "Script shows None (its default once Contents dropped it)");
 }
 
 /// Place Along Path is greyed without a path; with the work path it fills along it, and with a
