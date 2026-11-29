@@ -298,7 +298,7 @@ fn upsample(sel: &Surface, k: u32, proxy: [u32; 2], size: [u32; 2]) -> Surface {
     };
     let kf = k as f32;
     let at = |x: usize, y: usize| src.get(y.min(ph - 1) * pw + x.min(pw - 1)).copied().unwrap_or(outside);
-    let mut row = vec![0u8; area.width().max(0) as usize];
+    let mut row = vec![0u8; area.width() as usize];
     for y in area.y0..area.y1 {
         let fy = ((y as f32 + 0.5) / kf - 0.5).max(0.0);
         let (y0, ty) = (fy.floor() as usize, fy.fract());
