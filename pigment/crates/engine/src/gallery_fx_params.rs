@@ -105,3 +105,7 @@ pub fn effects(p: &Value) -> GalleryEffects {
 
 #[cfg(test)]
 mod tests;
+
+// Pigment: group BR1's filters in every mode and through a .pigment save (group BR1's review)
+#[cfg(test)]
+mod modes_tests;
