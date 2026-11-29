@@ -735,6 +735,7 @@ pub mod auto_options_ui;
 pub(crate) mod bitmap_dialog;
 pub mod blend_options;
 pub mod blur_pins;
+// Pigment: Blur Gallery Effects, Motion Effects and Noise (PORTS-B B10)
 pub mod brush_preset_dialog;
 pub mod caf_ui;
 pub(super) mod camera_raw_detail_ui;
@@ -767,6 +768,7 @@ pub(super) mod filter_preview_ui;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod filter_preview_worker;
 pub(crate) mod format_prompts;
+pub(crate) mod gallery_fx_ui;
 pub mod gallery_ui;
 pub(crate) mod guide_edit;
 pub mod guide_layout_ui;

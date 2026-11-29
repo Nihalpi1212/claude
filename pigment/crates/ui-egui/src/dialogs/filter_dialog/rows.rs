@@ -70,6 +70,7 @@ pub(crate) fn custom_rows(app: &mut PhotocraftApp, command: &str, params: &mut V
         }
         _ => {}
     }
+    crate::dialogs::gallery_fx_ui::arrange(command, params); // Pigment: Blur Gallery effects (B10)
     installed_profiles(command, params);
 }
 
