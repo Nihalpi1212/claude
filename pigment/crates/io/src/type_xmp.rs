@@ -308,6 +308,35 @@ fn rdf_end(packet: &str) -> Option<usize> {
     best
 }
 
+/// Removes each `<…:Description …>` that binds [`NAMESPACE`] and holds nothing but white space
+/// (the one [`merge_into`] wrote, once its property is taken out), with the white space before it,
+/// so a layer saved again and again keeps one description instead of piling up empty ones.
+fn drop_empty_descriptions(x: &mut String) {
+    let mut from = 0;
+    while let Some(a) = x[from..].find('<').map(|i| i + from) {
+        let rest = &x[a + 1..];
+        let name_len = rest.find(|c: char| c == '>' || c == '/' || c.is_whitespace()).unwrap_or(rest.len());
+        let name = &rest[..name_len];
+        if !(name == "Description" || name.ends_with(":Description")) {
+            from = a + 1;
+            continue;
+        }
+        let Some(gt) = x[a..].find('>').map(|i| i + a) else { return };
+        let open = &x[a..=gt];
+        let ours = open.contains(&format!("\"{NAMESPACE}\"")) || open.contains(&format!("'{NAMESPACE}'"));
+        let close = format!("</{name}>");
+        let body_end = x[gt + 1..].find(&close).map(|i| i + gt + 1);
+        match body_end {
+            Some(b) if ours && !open.ends_with("/>") && x[gt + 1..b].trim().is_empty() => {
+                let start = x[..a].trim_end().len();
+                x.replace_range(start..b + close.len(), "");
+                from = start;
+            }
+            _ => from = gt + 1,
+        }
+    }
+}
+
 const EMPTY_PACKET: &str = "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n <rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n </rdf:RDF>\n</x:xmpmeta>\n<?xpacket end=\"w\"?>";
 
 /// `packet` with `pigment:typeExtra` set to `value` (or removed when `value` is `None`), every other
@@ -329,6 +358,7 @@ pub fn merge_into(packet: Option<&str>, value: Option<&Value>) -> Option<String>
     for (r, _) in found.iter().rev() {
         x.replace_range(r.clone(), "");
     }
+    drop_empty_descriptions(&mut x);
     let Some(v) = value else { return Some(x) };
     let Some(at) = rdf_end(&x) else { return Some(packet.to_string()) };
     let desc = format!(
