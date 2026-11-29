@@ -297,7 +297,8 @@ fn a_text_editor_scope_chord_never_reaches_the_app() {
 /// Does this build tell British from American English (craft-i18n's English dictionaries were
 /// embedded: CRAFT_I18N_DIR at build time, as CI and the brief's test runs have it)?
 fn british_spelling(app: &mut PhotocraftApp) -> bool {
-    let mut correct = |lang: &str| app.session.execute("edit.checkSpelling", json!({"action": "suggest", "word": "colour", "language": lang})).unwrap()["correct"] == true;
+    let mut correct =
+        |lang: &str| app.session.execute("edit.checkSpelling", json!({"action": "suggest", "word": "colour", "language": lang})).unwrap()["correct"] == true;
     correct("en-GB") && !correct("en-US")
 }
 
@@ -342,4 +343,3 @@ fn a_dictionary_in_the_dictionaries_folder_takes_the_language_mark_away() {
     app.run("prefs.set", json!({"path": "type.dictionariesFolder", "value": ""})).unwrap();
     assert_eq!(danish(&rows(app.session.prefs())), "Danish (no dictionary)");
 }
-
