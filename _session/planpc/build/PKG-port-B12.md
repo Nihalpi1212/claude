@@ -151,7 +151,13 @@ Docs: `docs/FORK.md` (new section, with the craft-libs requests), `docs/parity/R
 - `cargo clippy -p photocraft-algo -p photocraft-engine --lib --tests -- -D warnings`: clean.
 - `cargo clippy -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests -- -D warnings`: clean.
 - `python3 pigment/scripts/pigment-rebrand.py --check`: clean.
-- RESULTS-PLACEHOLDER
+- Whole interface suite (nextest `--profile ci -j 3 --lib --bins --tests`): **3911 passed, 6 skipped, 0 failed**
+  (1074 s). It ran before one last change (the Straighten draft line's colour moved from a literal to the theme's
+  `overlay.line`); after it, clippy again, and the lens_correction_ui, wide_angle and filter_dialog tests: 77 passed.
+- `cargo xtask panel-commands`: OK (no click handler mutates the document).
+- Not needed: xtask layers (no crate), scorecard (no preference, no scorecard row; the grid lives in the existing
+  `Preferences.dialogs` map, as REBASE planned). CI's `clippy --workspace --all-targets` was not run here: the two
+  example struct literals of `LensCorrection` (`algo/examples/bench_*.rs`) use `..Default::default()`, so they build.
 
 ## Spec rows
 
@@ -164,7 +170,9 @@ Docs: `docs/FORK.md` (new section, with the craft-libs requests), `docs/parity/R
 ## Commits
 
 - `39d7f97` Pigment Fix Green/Magenta Fringe (B12), algo and engine
-- COMMIT-PLACEHOLDER
+- `3eac0c1` Pigment Lens Correction workspace (B12), interface and docs
+
+Both pushed. CI was not waited for on the last push.
 
 ## For the project's owner
 
