@@ -65,6 +65,8 @@ pub(crate) fn custom_rows(app: &mut PhotocraftApp, command: &str, params: &mut V
         super::pigment::HDR_TONING => super::pigment::hdr_toning(app, params),
         // Pigment: Path Blur's paths on the image (B11)
         crate::dialogs::path_blur_ui::PATH => crate::dialogs::path_blur_ui::rows(app, params),
+        // Pigment: Shake Reduction's labels and Blur Trace row (B13)
+        crate::dialogs::shake_ui::COMMAND => crate::dialogs::shake_ui::rows(app, params),
         _ if crate::blur_pins::handles(command) => {
             if let Some((kind, bounds, start)) = crate::blur_pins::initial(app, command) {
                 params.push(crate::blur_pins::blur_row(kind, bounds, start));
