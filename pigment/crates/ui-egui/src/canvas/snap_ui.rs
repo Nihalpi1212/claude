@@ -55,7 +55,7 @@ fn selection_moves(app: &PhotocraftApp) -> bool {
 /// unless selected pixels float, what it moves whole (the layers linked to them and everything inside a group, so a
 /// group does not snap to its own layers' starting edges), the type layer being edited (a paragraph-box handle drag
 /// does not snap to the text it resizes, #6819) and the layers of the open Free Transform.
-fn moving_set(app: &PhotocraftApp) -> Vec<LayerId> {
+pub(crate) fn moving_set(app: &PhotocraftApp) -> Vec<LayerId> {
     let mut set = Vec::new();
     if moves_as_move_tool(app)
         && let Some(st) = app.session.active()
@@ -78,7 +78,7 @@ fn moving_set(app: &PhotocraftApp) -> Vec<LayerId> {
 }
 
 /// View › Snap To and View › Show › Smart Guides.
-fn options(app: &PhotocraftApp) -> SnapOptions {
+pub(crate) fn options(app: &PhotocraftApp) -> SnapOptions {
     let st = &app.ui.view.snap_to;
     let e = &app.ui.extras;
     let mut o = SnapOptions::default();

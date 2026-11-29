@@ -373,6 +373,8 @@ pub struct PhotocraftApp {
     pub(crate) move_hover: Option<move_hover::Hover>,
     /// Smart Guides distances shown with ⌘ held over the canvas: the last answer (`move_distance`).
     pub(crate) move_distance: Option<move_distance::Cache>,
+    /// Pigment: smart guide spacing, the neighbour boxes of the last Move drag (`canvas::snap_spacing`).
+    pub(crate) snap_spacing: Option<canvas::snap_spacing::Cache>,
     /// Object Selection › Object Finder: the hover preview (`object_finder`).
     pub(crate) object_finder: Option<object_finder::Finder>,
     /// A blend mode hovered in the Layers panel, shown live (`blend_preview`).

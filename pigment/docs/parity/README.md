@@ -166,7 +166,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 
 | Entry | Pigment 0.4 | PhotoCraft and Pigment 0.5.0 | 0.6 package |
 |---|---|---|---|
-| Show › Smart Guides: equal spacing | Done | Partial: alignment and distances, no equal-spacing guides | B9 |
+| Show › Smart Guides: equal spacing | Done | Done in 0.6: a moved layer snaps to equal gaps (after, before or between two layers) and the gaps show labelled | B9 |
 | Blur Gallery: Effects (Bokeh), Motion Effects, Noise | Partial | Missing | B10 |
 | Blur Gallery: Path Blur | Partial | Partial: a parameter dialog, no path editing on the canvas | B11 |
 | Lens Correction: tools | Partial | Missing | B12 |
@@ -198,7 +198,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Preset management † | Done | Partial | P1a |
 | Tool Presets: `.tpl` files † | Done | Partial: no `.tpl` | P2 |
 | Object Selection: Lasso mode, Object Subtract, Hard Edge | Approximate | Approximate: rectangle only | B16 |
-| Smart guides and measurement labels | Done | Partial: no spacing labels | B9 |
+| Smart guides and measurement labels | Done | Done in 0.6: distances to the nearest layer (or the canvas) during a Move drag, labelled equal gaps, ⌘-hover distances | B9 |
 | Noise gradients | Done | Missing | P3 |
 | Adjustment Brush tool | Done | Missing | B17 |
 
