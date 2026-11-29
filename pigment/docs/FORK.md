@@ -2076,6 +2076,7 @@ The interface (`crates/ui-egui/src/tools/shape_pattern_ui.rs`, new; tests in `sh
 | `crates/ui-egui/src/tools/shape_options.rs` | `paint_change` takes the chip's pattern; `paint_edit` and `set_tool_paint` take `PaintChange::Pattern`; the library gets the patterns and decorates the appearance; the gear after Align Edges |
 | `crates/ui-egui/src/tools/vector_ui/options.rs` | `edit_of` lays a Pattern paint over the chip's pattern (`picks_pattern`); the Properties library gets the patterns and decorates the appearance |
 | `crates/ui-egui/src/tools/vector_ui/shapes.rs` | `geometry_params` adds the gear's smoothing to polygon and star geometry |
+| `crates/ui-egui/src/tools/vector_ui/shapes.rs` (`tool_paint_source`), `crates/ui-egui/src/tools/shape_options.rs` (Fill on, a new stroke's paint) | 0.6.0 fix BR2-H4: the tool default paint goes through `shape_pattern_ui::usable_tool_paint`, so a remembered pattern that neither the library nor the active document holds gives way to the foreground or background colour instead of failing every new shape |
 | `crates/ui-egui/src/state/tool_options.rs` | `polygon_smooth_corners` and `polygon_smooth_indents` at the end of `ToolOptions` and its `Default` |
 | `crates/ui-egui/src/tools/tool_reset.rs` | both in the polygon tools' `reset!` list |
 | `crates/ui-egui/src/panels/preset_browser.rs` | `pattern_image` is `pub(crate)` |

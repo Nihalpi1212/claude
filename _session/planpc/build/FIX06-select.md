@@ -55,4 +55,26 @@ the docs commit's run (b0706340) was still in progress. Nothing to fix first.
 
 ## BR2-H4 (minor): a tool-default pattern that is no longer available
 
-PENDING
+- **Reproduced**: yes. Interface test `tools::shape_pattern_ui::tests::a_tool_default_pattern_no_longer_available_falls_back_to_the_colours`
+  failed on the old code with `invalid parameters for shape.create: no pattern "From a PSD" (id "br2-h4-gone"; see
+  pattern.list)`, the finding's error.
+- **Fixed** (small and safe, so in 0.6.0): commit `667866b0`. Fix (2) of the finding: `shape_pattern_ui::usable_tool_paint`
+  keeps a tool-default pattern only when `pattern_cmds::resolve_id` finds its id or name in the active document or
+  the library; otherwise the paint falls back to the foreground (fill) or background (stroke) colour. It is used by
+  `vector_ui/shapes.rs` `tool_paint_source` (every new shape and its stroke) and by `shape_options.rs` for Fill on and
+  a new stroke's paint. The remembered option itself is left as it is, so the pattern comes back when a document that
+  holds it is active.
+- **Left for 0.7**: no status note is shown when the fallback happens (the interface has no status-line message for
+  tools to reuse; adding one is more than this fix), and the bar's chip still names the missing pattern without a tile.
+- Checks: the interface's whole suite (nextest `--profile ci -j 3 --lib --bins --tests`): 3967 of 3968 passed; the one
+  failure, `it ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text` ("not enough working memory" for
+  the clamped Gaussian Blur), is the container-only cgroup memory budget recorded in `PKG-merge-ci.md`; it fails the
+  same way alone and touches no shape code. fmt, clippy `-D warnings` on ui-egui, rebrand check.
+
+## Commits (all pushed to `claude/pigment-photocraft`)
+
+- `30396b23` BR2-H1 (and X-1)
+- `0d5df78f` BR2-H2 and BR2-H3
+- `667866b0` BR2-H4
+
+CI was not awaited on the last push; the next engineer checks it first.

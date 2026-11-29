@@ -52,6 +52,16 @@ fn texture(ctx: &egui::Context, p: &Pattern) -> CachedTexture {
     store.get_or_put(ctx, p.id.clone(), Revision::of(&(p.width, p.height, &p.name)), || crate::panels::preset_browser::pattern_image(p))
 }
 
+/// Pigment (BR2-H4): the options bar's tool default `paint` as the next shape (or a Fill-on or new stroke) takes it. A
+/// pattern that neither the library nor the active document holds (a document's pattern picked in another document,
+/// or remembered across a restart) gives way to the colour (`None`), so the Shape tools still draw.
+pub(crate) fn usable_tool_paint<'a>(session: &photocraft_engine::Session, paint: Option<&'a Fill>) -> Option<&'a Fill> {
+    paint.filter(|f| match f {
+        Fill::Pattern { id, name, .. } => [id, name].into_iter().any(|k| !k.is_empty() && photocraft_engine::pattern_cmds::resolve_id(session, k).is_some()),
+        _ => true,
+    })
+}
+
 impl PatternChoices {
     /// The library's patterns, then the active document's that the library lacks (a pattern a PSD brought in).
     pub(crate) fn of(session: &photocraft_engine::Session, ctx: &egui::Context) -> PatternChoices {
