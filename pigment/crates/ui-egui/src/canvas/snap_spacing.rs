@@ -115,7 +115,7 @@ fn targets(r: &[f64; 4], boxes: &[[f64; 4]], along: Axis) -> Vec<Target> {
         let Some(c) = row.get(i) else { continue };
         let (c0, c1) = span(c, along);
         let gap = c0 - a1;
-        if !(gap > 0.0) {
+        if gap <= 0.0 {
             continue;
         }
         let (p0, p1) = span(a, across);

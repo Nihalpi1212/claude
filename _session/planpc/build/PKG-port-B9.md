@@ -66,11 +66,24 @@ App (real Move tool through `tool_event`, 100 % zoom): equal-spacing snap wins o
 177 → 180, not the canvas centre's 170) with two "40 px" gap labels and one history step; Smart Guides off and
 Extras off: no overlay, alignment snap only (170); Snap To Layers off: no spacing, distances still shown
 ("30 px"); a drag leaving the mover 12 px right of a layer shows "12 px" plus the canvas top/bottom distances;
-alignment without a spacing position unchanged. Results: see the Checks section.
+alignment without a spacing position unchanged. 10 tests, all pass.
 
-## Checks
+## Commit
 
-See the end of this file (filled in after the runs).
+- `84f47c0` Pigment Smart Guides equal spacing and distance labels (B9), interface and docs (pushed; CI not
+  waited for: check it first).
+
+## Checks (the brief's variables, craft-fonts cc9269c, TMPDIR=/dev/shm/pt)
+
+- `cargo nextest run --profile ci -j 3 -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests`:
+  3891 passed, 6 skipped, 0 failed (whole interface suite, before the last one-word lint fix); after it, the
+  snap_spacing, snap_ui, move_distance and move_tool tests: 42 passed.
+- `cargo clippy -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests -- -D warnings`: clean
+  (one `neg_cmp_op_on_partial_ord` fixed). CI's `--workspace --all-targets` was not run here; nothing outside the
+  interface crate's lib and tests changed.
+- `cargo fmt --all -- --check`: clean. `python3 scripts/pigment-rebrand.py --check`: clean.
+- Not needed: panic hunt (no engine command), xtask layers / panel-commands / scorecard (no crate, preference or
+  panel command).
 
 ## For the next package (B10)
 
