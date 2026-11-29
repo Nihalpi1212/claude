@@ -1946,6 +1946,42 @@ in the generic form, and Select and Mask with Color Aware only (#2788).
 | `crates/ui-egui/src/canvas/document_display.rs` | `selection_controls`: `focus_area_ui::selection_overlay` first |
 | `crates/ui-egui/src/canvas/select_mask_view.rs` | `show_coverage`, a wrapper of the private `show` |
 
+### Object Selection › Mode (Rectangle or Lasso) and Object Subtract
+
+PORTS-B B16 (row 34, REBASE-BR2 "B16"). Upstream's Object Selection draws a rectangle, and its Subtract always removes
+the found object. Hard Edge (#12855) is upstream's, measured against the reference application, and is not changed.
+- **The algorithm** (`crates/algo/src/segment/grabcut.rs`): `object_select_in(sampler, canvas, bounds, inside,
+  work_px)` runs Object Selection over any drawn region (GrabCut's probable foreground where `inside` says, background
+  elsewhere in the padded window); `object_select` is its rectangle wrapper and gives upstream's bytes.
+- **The command** (`crates/engine/src/cmd/smartselect_cmds/object_lasso.rs`, new; tests in `object_lasso_tests.rs`):
+  `select.object` takes `"lasso":[[x,y],…≥3]` in place of `rect` (the object inside the outline, even-odd at pixel
+  centres; at most `select_mask_edits::MAX_EDIT_POINTS` points of finite numbers within ±10⁷) and
+  `"objectSubtract":bool=true`: false with mode `subtract` removes the drawn rectangle or outline itself (the outline
+  as the Lasso tool rasterises it), with no object search; other modes and the Object Finder's point ignore it. Both
+  keys are strict (`BadParams`); `lasso` with `rect` or `point` is an error. A lasso shaped like a rectangle gives the
+  rectangle mode's bytes. Hard Edge shapes the lasso's object as it does the rectangle's.
+- **The tool** (`crates/ui-egui/src/tools/retouch_ui/object_lasso.rs` and `retouch_ui/bar/object_mode.rs`, new; tests
+  in `tools/object_selection_lasso_tests.rs`): the options bar has Mode (Rectangle, Lasso) after the operation
+  buttons and Object Subtract after Hard Edge, and the hint follows the Mode. In Lasso mode the drag draws with the
+  framework `LassoTool` the retouch family already owns (Patch's and Content-Aware Move's), with the bar's operation,
+  ⇧ adding and ⌥ subtracting; the closed outline is one `select.object` step with `lasso`. A click keeps the Rectangle
+  mode's click (the Object Finder's object, or a Quick Selection dab with Object Finder off). **Choice recorded:** a
+  press inside the selection never becomes the lasso's own selection drag: Object Selection decides that itself, as in
+  Rectangle mode (with Object Finder on a plain New press drags the outline, #12853; otherwise the press draws).
+  `ToolOptions.object_mode` (default Rectangle) and `object_subtract` (default on) are appended to the struct.
+
+| Upstream file | Hook |
+|---|---|
+| `crates/algo/src/segment/grabcut.rs` | `object_select` is a wrapper of the new `object_select_in`, whose body is upstream's with `&& inside(cx, cy)` in the trimap's inside test |
+| `crates/engine/src/cmd/smartselect_cmds.rs` | the first line of `object_selection` after the mode refusal hands `lasso` and `objectSubtract: false` calls to `object_lasso::try_run`; `mod object_lasso;` and its tests module; the `select.object` spec string |
+| `crates/ui-egui/src/state/tool_options.rs` | `object_mode` and `object_subtract` at the end of `ToolOptions` and its `Default`; the `ObjectMode` enum after the struct |
+| `crates/ui-egui/src/state.rs` | `ObjectMode` in the `tool_options` re-export |
+| `crates/ui-egui/src/canvas/tools/retouch.rs` | `RetouchTools.object_lasso` (the click's press); `RetouchTool.lasso_probe`, built in `tool`, with the lasso's operation set from the bar for Object Selection; `lassos()` also for Object Selection's Lasso mode; the press skips the rectangle in Lasso mode and records the press; the lasso passes take `lasso_probe`; `release` and `cancel` tell the click; `drain` hands Object Selection's lasso to `object_lasso::drain` first; the cursor shows an open outline's operation |
+| `crates/ui-egui/src/tools/retouch_ui.rs` | `pub(crate) mod object_lasso;`; `objectSubtract` in `finish_object_selection`'s rectangle call |
+| `crates/ui-egui/src/tools/retouch_ui/bar.rs` | `mod object_mode;` |
+| `crates/ui-egui/src/tools/retouch_ui/bar/select.rs` | the Mode menu, the Object Subtract check box and the hint by Mode |
+| `crates/ui-egui/src/tools.rs` | the `object_selection_lasso_tests` module |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):
