@@ -109,7 +109,9 @@ fn the_dictionaries_folder_spells_its_languages() {
     language(&mut s, id, [0, 24], "nl-NL");
     s.execute("prefs.set", json!({"path": "type.dictionariesFolder", "value": dir.path().to_str().unwrap()})).unwrap();
     assert_eq!(s.prefs().type_.dictionaries_folder, dir.path().to_str().unwrap());
-    assert!(has_dictionary("nl-NL") && has_dictionary("nl"));
+    // The folder reaches craft-proof when something checks (or lists languages) next.
+    sync_dictionaries_folder(s.prefs());
+    assert!(has_dictionary("nl-NL"));
     let r = s.execute("edit.checkSpelling", json!({})).unwrap();
     let found = &r["misspellings"];
     assert_eq!(r["count"], 1, "{r}");
@@ -146,14 +148,18 @@ fn english_always_has_a_dictionary_and_unknown_languages_do_not() {
 }
 
 #[test]
-fn change_all_uses_the_checker_s_words_and_undoes_in_one_step() {
+fn change_all_takes_the_words_the_checker_lists_and_undoes_in_one_step() {
     let _folder = hold();
     let (mut s, id) = session("brwon-brwon brwon's brwon");
+    // craft-proof keeps a hyphenated compound and a possessive as one word, as it lists them.
+    let words: Vec<String> = listed(&mut s).into_iter().map(|f| f.0).collect();
+    assert_eq!(words, ["brwon-brwon", "brwon's", "brwon"]);
     let r = s.execute("edit.checkSpelling", json!({"action": "changeAll", "word": "brwon", "replace": "brown"})).unwrap();
-    assert_eq!(r["changed"], 3, "{r}");
-    let text = s.execute("type.info", json!({"layer": id})).unwrap()["text"].as_str().unwrap().to_string();
-    assert_eq!(text, "brown-brown brwon's brown");
+    assert_eq!(r["changed"], 1, "{r}");
+    let r = s.execute("edit.checkSpelling", json!({"action": "changeAll", "word": "brwon-brwon", "replace": "brown-brown"})).unwrap();
+    assert_eq!(r["changed"], 1, "{r}");
+    let text = |s: &mut Session| s.execute("type.info", json!({"layer": id})).unwrap()["text"].as_str().unwrap().to_string();
+    assert_eq!(text(&mut s), "brown-brown brwon's brown");
     s.execute("edit.undo", json!({})).unwrap();
-    let text = s.execute("type.info", json!({"layer": id})).unwrap()["text"].as_str().unwrap().to_string();
-    assert_eq!(text, "brwon-brwon brwon's brwon");
+    assert_eq!(text(&mut s), "brwon-brwon brwon's brown");
 }
