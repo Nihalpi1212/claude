@@ -237,7 +237,7 @@ const PARAMS: &[(&str, Build)] = &[
 pub fn params_for(id: &str, p: &Value) -> Option<FilterParams> {
     match PARAMS.iter().find(|(k, _)| *k == id) {
         Some((_, build)) => Some(crate::gallery_fx_params::wrap(id, build(p), p)), // Pigment: Blur Gallery effects (B10)
-        None => crate::gallery_cmds::params_for(id, p),
+        None => crate::gallery_cmds::params_for(id, p).or_else(|| crate::cmd::shake_cmds::params_for(id, p)), // Pigment: Shake Reduction (B13)
     }
 }
 
