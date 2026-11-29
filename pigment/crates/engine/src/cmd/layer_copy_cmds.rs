@@ -125,8 +125,21 @@ pub(crate) fn adapt_copies(s: &Session, copies: &mut Document, dest: &Document) 
     crate::canvas_geom::retarget_type_resolution(copies, dest.resolution_dpi);
     adopt_text_styles(copies, &dest.text_styles)?;
     let new_canvas = copies.bounds() != dest.bounds();
-    prepare_shapes(&mut copies.layers, dest, new_canvas);
+    // Pigment (BR2-H2): shapes re-render with the patterns they land with.
+    let view = landing_view(copies, dest);
+    prepare_shapes(&mut copies.layers, &view, new_canvas);
     Ok(())
+}
+
+/// Pigment (BR2-H2): an empty document with `dest`'s canvas and colour and the patterns `copies`
+/// will find there once landed (`dest`'s, then the copies' it lacks), for rendering their shapes
+/// before the landing edit adds the patterns.
+fn landing_view(copies: &Document, dest: &Document) -> Document {
+    let mut view = Document::new("", dest.size, dest.mode, dest.depth);
+    view.icc_profile.clone_from(&dest.icc_profile);
+    view.patterns.clone_from(&dest.patterns);
+    view.patterns.extend(copies.patterns.iter().filter(|p| !dest.patterns.iter().any(|d| d.id == p.id)).cloned());
+    view
 }
 
 /// Points the copies' type at `dest`'s character and paragraph styles, as the reference
@@ -198,6 +211,8 @@ pub(crate) fn translate_copies(copies: &mut Document, destination: &Document, dx
     if dx != 0 || dy != 0 {
         let mut snapshot = copies.clone();
         // Vector caches are clipped and quantized for the destination, not the clipboard's source.
+        // Pigment (BR2-H2): with the patterns the copies land with.
+        snapshot.patterns = landing_view(copies, destination).patterns;
         snapshot.size = destination.size;
         snapshot.mode = destination.mode;
         snapshot.depth = destination.depth;
@@ -257,6 +272,8 @@ fn copy_to_document(s: &mut Session, p: &Value) -> Result<Value> {
     // Type re-lays out at the source's resolution, so it keeps its size in pixels.
     copies.resolution_dpi = sdoc.resolution_dpi;
     copies.text_styles.clone_from(&sdoc.text_styles);
+    // Pigment (BR2-H2): the source's patterns, for the copies' shapes rendered before landing.
+    copies.patterns.clone_from(&sdoc.patterns);
     for id in &ids {
         let src_layer = sdoc.layer(*id).ok_or(EngineError::NoLayer(*id))?;
         let mut l = if selection_only {
