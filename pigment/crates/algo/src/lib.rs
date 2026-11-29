@@ -100,6 +100,8 @@ pub use artistic::{GALLERY_CATEGORIES, GalleryEffect, GalleryFilter, GalleryPara
 pub use distort::MAX_WAVE_GENERATORS;
 // Pigment: Blur Gallery effects (PORTS-B B10)
 pub use gallery::effects::{Bokeh, GalleryEffects, GalleryFx, GalleryNoise, MAX_FLASHES, NoiseKind, Strobe};
+// Pigment: Path Blur's on-image extras (PORTS-B B11)
+pub use gallery::effects::path_fx::{Knot, MAX_EXTRA_PATHS, MAX_KNOTS, PathExtras, PathMode, PathShape, REAR_FLASH};
 pub use image::{Edge, Image};
 pub use params_ext::*;
 
@@ -842,7 +844,7 @@ fn halo_ext(p: &FilterParams) -> Halo {
         FilterParams::IrisBlur { pins } => r(gallery::reach(pins.iter().map(|p| p.blur).fold(0.0, f32::max))),
         FilterParams::FieldBlur { pins } => r(gallery::reach(pins.iter().map(|p| p.blur).fold(0.0, f32::max))),
         FilterParams::PathBlur { paths } => r(paths.iter().map(|p| p.speed.abs()).fold(0.0, f32::max) / 2.0 + 1.0),
-        FilterParams::GalleryFx(fx) => fx.blur.halo(), // Pigment: the effects read no farther than the blur
+        FilterParams::GalleryFx(fx) => gallery::effects::halo(fx), // Pigment: the blur's, with Path Blur's extras
         FilterParams::Custom { .. } => r(2.0),
         FilterParams::DeInterlace { .. } => r(1.0),
         FilterParams::FilterGallery { effects } if artistic_fx::is_global(effects) => Halo::Bounds,

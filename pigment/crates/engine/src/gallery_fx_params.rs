@@ -17,6 +17,9 @@
 //!
 //! [`wrap`] turns a gallery blur into [`FilterParams::GalleryFx`] only when an effect changes
 //! it, so a call without effect keys keeps the plain variant and today's output.
+//!
+//! Path Blur's on-image extras (package B11: curves, end speeds, blur shapes, Centered Blur and
+//! Rear Sync Flash) are read in [`path`] and ride on the same wrapper.
 
 use photocraft_algo::{Bokeh, FilterParams, GalleryEffects, GalleryFx, GalleryNoise, MAX_FLASHES, NoiseKind, Strobe};
 use serde_json::Value;
@@ -30,17 +33,21 @@ pub const IDS: [&str; 5] = [
     "filter.blurGallery.pathBlur",
 ];
 
-/// `base` with the effects `p` asks for, when `id` is a Blur Gallery command and an effect
-/// changes its blur; otherwise `base` unchanged.
-pub(crate) fn wrap(id: &str, base: FilterParams, p: &Value) -> FilterParams {
+// Pigment: Path Blur's on-image extras (PORTS-B B11)
+pub mod path;
+
+/// `base` with the effects `p` asks for, when `id` is a Blur Gallery command and an effect (or a
+/// Path Blur extra) changes its blur; otherwise `base` unchanged.
+pub(crate) fn wrap(id: &str, mut base: FilterParams, p: &Value) -> FilterParams {
     if !IDS.contains(&id) {
         return base;
     }
+    let extras = if id == path::ID { path::extras(p, &mut base) } else { None };
     let effects = effects(p);
-    if !effects.active_for(&base) {
+    if !effects.active_for(&base) && extras.is_none() {
         return base;
     }
-    FilterParams::GalleryFx(Box::new(GalleryFx { blur: base, effects }))
+    FilterParams::GalleryFx(Box::new(GalleryFx { blur: base, effects, path: extras }))
 }
 
 /// The flat key `flat`, else `nested` inside the object `group`.

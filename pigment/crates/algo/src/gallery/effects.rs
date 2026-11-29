@@ -23,7 +23,12 @@ use serde::{Deserialize, Serialize};
 use super::{PreparedIris, pin_distance, short_side, sigma_of};
 use crate::fxutil::{MAXC, add_sample_premul, luma, ncol, smoothstep, unpremul_px, xy};
 use crate::image::Image;
-use crate::{BlurPath, Ctx, FieldPin, FilterParams, SpinPin};
+use crate::{Ctx, FieldPin, FilterParams, SpinPin};
+
+// Pigment: Path Blur's on-image extras (PORTS-B B11)
+pub(crate) mod path_fx;
+
+use path_fx::{Flow, PathExtras, PathFlow};
 
 #[cfg(test)]
 mod tests;
@@ -49,6 +54,10 @@ pub struct GalleryFx {
     pub blur: FilterParams,
     #[serde(default)]
     pub effects: GalleryEffects,
+    /// Path Blur's extras (package B11): curves, end speeds, blur shapes, Centered Blur and
+    /// Rear Sync Flash. Only read with a Path Blur.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<PathExtras>,
 }
 
 /// The effect panels; the default is every effect off.
@@ -169,14 +178,32 @@ pub(crate) fn run(src: &Image, out: Rect, ctx: &Ctx, fx: &GalleryFx) -> Vec<f32>
     if n == 0 || res.len() != pixels.saturating_mul(n) {
         return res;
     }
-    strobe(&fx.blur, src, out, ctx, &e.strobe, &mut res);
-    add_noise(&fx.blur, out, ctx, &e.noise, &mut res);
+    let extras = path_extras(fx);
+    strobe(&fx.blur, extras, src, out, ctx, &e.strobe, &mut res);
+    add_noise(&fx.blur, extras, out, ctx, &e.noise, &mut res);
     res
 }
 
-/// The blur itself (Path Blur's extras, package B11, plug in here).
+/// The blur itself, with Path Blur's extras when it has them.
 fn blur(fx: &GalleryFx, src: &Image, out: Rect, ctx: &Ctx) -> Vec<f32> {
-    crate::kernel(&fx.blur, src, out, ctx)
+    match (&fx.blur, &fx.path) {
+        (FilterParams::PathBlur { paths }, Some(extras)) => path_fx::run(src, out, ctx, paths, extras),
+        _ => crate::kernel(&fx.blur, src, out, ctx),
+    }
+}
+
+/// How far the wrapped blur reads: the blur's own halo, or Path Blur's with its extras (the end
+/// speeds, the whole length when not centred). The effects read no farther than the blur.
+pub(crate) fn halo(fx: &GalleryFx) -> crate::Halo {
+    match (&fx.blur, &fx.path) {
+        (FilterParams::PathBlur { paths }, Some(extras)) => crate::Halo::Radius((extras.reach(paths).ceil() as i32).saturating_add(1)),
+        _ => fx.blur.halo(),
+    }
+}
+
+/// Path Blur's extras, when `fx` is a Path Blur that has them.
+fn path_extras(fx: &GalleryFx) -> Option<&PathExtras> {
+    matches!(fx.blur, FilterParams::PathBlur { .. }).then_some(fx.path.as_ref()).flatten()
 }
 
 // ---- Bokeh ----
@@ -229,7 +256,8 @@ fn bokeh_boost(src: &Image, ctx: &Ctx, b: &Bokeh) -> Option<Image> {
 // ---- Strobe ----
 
 /// Mixes the strobe's flashes into the continuous blur in `res`.
-fn strobe(blur: &FilterParams, src: &Image, out: Rect, ctx: &Ctx, s: &Strobe, res: &mut [f32]) {
+#[allow(clippy::too_many_arguments)]
+fn strobe(blur: &FilterParams, extras: Option<&PathExtras>, src: &Image, out: Rect, ctx: &Ctx, s: &Strobe, res: &mut [f32]) {
     let strength = unit(s.strength);
     if strength <= 0.0 {
         return;
@@ -239,8 +267,9 @@ fn strobe(blur: &FilterParams, src: &Image, out: Rect, ctx: &Ctx, s: &Strobe, re
     match blur {
         FilterParams::SpinBlur { pins } => spin_flashes(src, out, ctx, pins, flashes, duration, strength, res),
         FilterParams::PathBlur { paths } => {
-            let flow = PathFlow::new(paths, ctx.bounds);
-            path_flashes(src, out, ctx, |x, y| flow.at(x, y), flashes, duration, strength, res);
+            let flow = PathFlow::with_extras(paths, extras, ctx.bounds);
+            let centered = extras.is_none_or(|e| e.centered);
+            path_flashes(src, out, ctx, |x, y| flow.at(x, y), centered, flashes, duration, strength, res);
         }
         _ => {}
     }
@@ -355,17 +384,16 @@ fn spin_flashes(src: &Image, out: Rect, ctx: &Ctx, pins: &[SpinPin], flashes: us
     }
 }
 
-/// Path Blur's direction and length at a point: (unit x, unit y, length px).
-pub(crate) type Flow = (f32, f32, f32);
-
 /// Path Blur's strobe: `flashes` sharp copies spread along the blur, each `duration / 360` of
-/// its length long. `flow` gives the blur's direction and length at a pixel centre.
+/// its length long. `flow` gives the blur's direction and length at a pixel centre; `centered`
+/// spreads them over ±length/2, else over the length behind the pixel (Centered Blur off).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn path_flashes(
     src: &Image,
     out: Rect,
     ctx: &Ctx,
     flow: impl Fn(f32, f32) -> Option<Flow>,
+    centered: bool,
     flashes: usize,
     duration: f32,
     strength: f32,
@@ -393,6 +421,7 @@ pub(crate) fn path_flashes(
                 let o = if m > 1 { centre + dlen * ((j as f32 + 0.5) / m as f32 - 0.5) } else { centre };
                 // Within the blur's own reach, so the halo stays the blur's.
                 let o = o.clamp(-len / 2.0, len / 2.0);
+                let o = if centered { o } else { o - len / 2.0 };
                 add_sample_premul(src, fx + ux * o, fy + uy * o, clip, ctx.alpha, &mut acc[..n]);
             }
         }
@@ -407,57 +436,6 @@ pub(crate) fn path_flashes(
     }
 }
 
-/// Path Blur's flow field, computed as `gallery::path` does (inverse-distance weighted path
-/// tangents, the speed tapered along each path).
-pub(crate) struct PathFlow<'a> {
-    paths: &'a [BlurPath],
-    /// Segments in document space: (ax, ay, bx, by, path index, t0, t1 along the path).
-    segs: Vec<(f32, f32, f32, f32, usize, f32, f32)>,
-}
-
-impl<'a> PathFlow<'a> {
-    pub(crate) fn new(paths: &'a [BlurPath], b: Rect) -> Self {
-        let (bw, bh) = (b.width() as f32, b.height() as f32);
-        let mut segs = Vec::new();
-        for (pi, p) in paths.iter().enumerate() {
-            let pts: Vec<(f32, f32)> = p.points.iter().map(|q| (b.x0 as f32 + q[0] * bw, b.y0 as f32 + q[1] * bh)).collect();
-            let total: f32 = pts.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum::<f32>().max(1e-3);
-            let mut run = 0.0;
-            for w in pts.windows(2) {
-                let l = (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1);
-                segs.push((w[0].0, w[0].1, w[1].0, w[1].1, pi, run / total, (run + l) / total));
-                run += l;
-            }
-        }
-        Self { paths, segs }
-    }
-
-    /// The blur's direction and length at `(fx, fy)`, or `None` where it does not blur.
-    pub(crate) fn at(&self, fx: f32, fy: f32) -> Option<Flow> {
-        let (mut dx, mut dy, mut len, mut ws) = (0.0f32, 0.0f32, 0.0f32, 0.0f32);
-        for &(ax, ay, bx, by, pi, t0, t1) in &self.segs {
-            let (sx, sy) = (bx - ax, by - ay);
-            let l2 = (sx * sx + sy * sy).max(1e-6);
-            let t = (((fx - ax) * sx + (fy - ay) * sy) / l2).clamp(0.0, 1.0);
-            let d2 = (fx - ax - sx * t).powi(2) + (fy - ay - sy * t).powi(2);
-            let w = 1.0 / (d2 + 1.0);
-            let l = l2.sqrt();
-            let p = self.paths.get(pi)?;
-            let along = t0 + (t1 - t0) * t;
-            dx += w * sx / l;
-            dy += w * sy / l;
-            len += w * p.speed.abs() * (1.0 - p.taper.clamp(0.0, 100.0) / 100.0 * along);
-            ws += w;
-        }
-        let m = (dx * dx + dy * dy).sqrt();
-        let len = len / ws;
-        if m.is_nan() || m < 1e-6 || len.is_nan() || len < 0.5 {
-            return None;
-        }
-        Some((dx / m, dy / m, len))
-    }
-}
-
 // ---- Noise ----
 
 /// How much each pixel was blurred, in px: what the noise follows.
@@ -467,12 +445,12 @@ enum BlurAmount<'a> {
     Iris(Vec<PreparedIris>),
     Field(Vec<(f32, f32, f32)>),
     Spin { pins: &'a [SpinPin], b: Rect, ss: f32 },
-    Path(PathFlow<'a>),
+    Path(PathFlow),
 }
 
 impl<'a> BlurAmount<'a> {
     /// The geometry of `blur`, as its kernel in `gallery` computes it.
-    fn new(blur: &'a FilterParams, b: Rect) -> Self {
+    fn new(blur: &'a FilterParams, extras: Option<&PathExtras>, b: Rect) -> Self {
         let ss = short_side(b);
         match blur {
             FilterParams::TiltShift { blur, center_x, center_y, angle, focus, transition } => {
@@ -491,7 +469,7 @@ impl<'a> BlurAmount<'a> {
             FilterParams::IrisBlur { pins } => BlurAmount::Iris(pins.iter().map(|p| PreparedIris::new(p, b)).collect()),
             FilterParams::FieldBlur { pins } => BlurAmount::Field(field_points(pins, b)),
             FilterParams::SpinBlur { pins } => BlurAmount::Spin { pins, b, ss },
-            FilterParams::PathBlur { paths } => BlurAmount::Path(PathFlow::new(paths, b)),
+            FilterParams::PathBlur { paths } => BlurAmount::Path(PathFlow::with_extras(paths, extras, b)),
             _ => BlurAmount::None,
         }
     }
@@ -571,7 +549,7 @@ fn lightness(ctx: &Ctx, px: &[f32]) -> f32 {
 }
 
 /// Adds the Noise panel's noise to `res`, where the image was blurred (the JavaScript `addGrain`).
-fn add_noise(blur: &FilterParams, out: Rect, ctx: &Ctx, nz: &GalleryNoise, res: &mut [f32]) {
+fn add_noise(blur: &FilterParams, extras: Option<&PathExtras>, out: Rect, ctx: &Ctx, nz: &GalleryNoise, res: &mut [f32]) {
     let level = unit(nz.amount);
     let n = if out.is_empty() { 0 } else { res.len() / (out.width() as usize * out.height() as usize) };
     if level <= 0.0 || n == 0 {
@@ -593,7 +571,7 @@ fn add_noise(blur: &FilterParams, out: Rect, ctx: &Ctx, nz: &GalleryNoise, res: 
     let keep = unit(nz.highlights);
     let seed = nz.seed;
     let sample = |x: i32, y: i32, s: u32| if white { noise_value(hash3(x, y, s), gaussian) } else { value_noise(x, y, cell, s, gaussian) };
-    let amount = BlurAmount::new(blur, ctx.bounds);
+    let amount = BlurAmount::new(blur, extras, ctx.bounds);
     for (i, px) in res.chunks_exact_mut(n).enumerate() {
         if ctx.alpha && (px[n - 1].is_nan() || px[n - 1] <= 0.0) {
             continue;

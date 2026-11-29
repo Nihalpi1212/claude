@@ -1,5 +1,5 @@
 use super::*;
-use crate::{IrisPin, kernel};
+use crate::{BlurPath, IrisPin, kernel};
 use photocraft_color::PixelFormat;
 use photocraft_raster::Surface;
 
@@ -54,7 +54,7 @@ fn blurs() -> Vec<FilterParams> {
 }
 
 fn fx(blur: FilterParams, effects: GalleryEffects) -> FilterParams {
-    FilterParams::GalleryFx(Box::new(GalleryFx { blur, effects }))
+    FilterParams::GalleryFx(Box::new(GalleryFx { blur, effects, path: None }))
 }
 
 fn noise(amount: f32, kind: NoiseKind, seed: u32) -> GalleryEffects {
