@@ -3,6 +3,14 @@
 Built on `claude/pigment-photocraft` after `55407245` (group BR1's review), against PORTS-B rows 29-31 and
 REBASE-BR2 "B14" (which wins). Group BR2's first package.
 
+## Commits (both pushed to `claude/pigment-photocraft`)
+
+- `f49808da`: Pigment Focus Area and Object Aware (B14), algo and engine.
+- `7a9d7d31`: Pigment Focus Area dialog (B14), interface and docs (FORK.md, `docs/parity/README.md` rows 176-178
+  and the dropped-items paragraph).
+
+I did not wait for CI on `7a9d7d31`. CI on `f49808da` was in progress when I finished.
+
 ## CI at the start
 
 At 09:20 UTC Nov 29 the run on 5540724 (BR1's review, covering 13f499f and 72ec6df) finished **green**, so CI
@@ -45,7 +53,7 @@ the container's (its v1 memory cgroup counts the builds' page cache), not the co
   - Color Aware is byte-identical to before: I took FNV digests of upstream's output on the test scene **before** the
     change, and the test asserts them.
 
-### Interface (second commit, see below)
+### Interface and docs (commit `7a9d7d31`)
 
 - **`crates/ui-egui/src/dialogs/focus_area_ui.rs`** (new): the Focus Area dialog is a framework `ParamDialog` family.
   - Rows: View (Marching Ants, Overlay, On Black, On White, Black & White, On Layers, Reveal Layer). Parameters:
@@ -169,7 +177,11 @@ the container's (its v1 memory cgroup counts the builds' page cache), not the co
   - Panic hunt (`--test panic_hunt -- --ignored`): passed.
   - Interface, the package's and its neighbours' tests (`focus_area_ui|select_mask_view|select_mask_ui|color_range`):
     25 of 25.
-  - Interface, whole suite: see "Checks" (filled in after the run).
+  - Interface, whole suite (`nextest --profile ci -j 3 --lib --bins --tests --features photocraft-io/heif`): 3926
+    run, 3925 passed, 1 failed, 6 skipped. The failure is
+    `it ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text` ("not enough working memory" for a
+    radius-99999 Gaussian Blur). It is the container's, because CI passed it on 5540724; this package does not touch
+    it.
 
 ## Checks
 
