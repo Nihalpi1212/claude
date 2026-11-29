@@ -35,6 +35,8 @@ pub(crate) struct RetouchTools {
     lasso: LassoTool,
     /// The outline drag of an Object Selection press inside the selection (see `RetouchTool::drags_outline`).
     drag: InsideSelectionDrag,
+    /// Pigment (B16): the press of Object Selection's lasso, for its click.
+    object_lasso: retouch_ui::object_lasso::LassoClick,
 }
 
 impl RetouchTools {
@@ -77,7 +79,9 @@ pub(crate) fn tool<'a>(scope: &'a ToolScope<'a>, state: &'a mut RetouchTools, _h
         (tool, PcSelection::of(app), bar, app.ui.tool_options.object_finder && !refused)
     });
     state.drag.operation(bar);
-    Box::new(RetouchTool { scope, state: RefCell::new(state), tool, probe, bar, finder })
+    let lasso_probe = scope.with_app(retouch_ui::object_lasso::LassoProbe::of); // Pigment: Lasso mode (B16)
+    state.lasso.operation(if lasso_probe.object() { bar } else { SelectionOperation::New }); // Pigment (B16)
+    Box::new(RetouchTool { scope, state: RefCell::new(state), tool, probe, bar, finder, lasso_probe })
 }
 
 /// A Red Eye click. CMYK, Grayscale and Indexed Color documents get the reference's alert (#12575); the alert host
@@ -111,6 +115,10 @@ pub(crate) fn source_tool<'a>(scope: &'a ToolScope<'a>, _state: &'a mut RetouchT
 /// that dragged the selection applied itself on release.
 pub(crate) fn drain(app: &mut PhotocraftApp, state: &mut RetouchTools, _response: &ToolHostResponse) {
     state.drag.drain(app, Tool::ObjectSelection);
+    if retouch_ui::object_lasso::drain(app, &mut state.object_lasso, &mut state.lasso) {
+        // Pigment: Lasso mode (B16)
+        return;
+    }
     for event in state.lasso.take_events() {
         // A press inside the selection is routed to the selection drag, so the lasso's own inside drag and
         // deselect events do not arise here.
@@ -147,12 +155,14 @@ struct RetouchTool<'a> {
     bar: SelectionOperation,
     /// Object Selection can drag the outline: Object Finder is on and the document's mode allows the tool.
     finder: bool,
+    /// Pigment (B16): the document as the lasso sees it, and whether the lasso is Object Selection's.
+    lasso_probe: retouch_ui::object_lasso::LassoProbe,
 }
 
 impl RetouchTool<'_> {
     /// Whether a press outside the selection draws the outline (Patch and Content-Aware Move).
     fn lassos(&self) -> bool {
-        matches!(self.tool, Tool::Patch | Tool::ContentAwareMove)
+        matches!(self.tool, Tool::Patch | Tool::ContentAwareMove) || self.lasso_probe.object() // Pigment: Lasso mode (B16)
     }
 
     /// Object Selection with Object Finder on drags the outline like a marquee (#12853): a press at `at` inside the
@@ -186,7 +196,8 @@ impl CanvasTool for RetouchTool<'_> {
         }
         // A press of another document never reaches here: the canvas pass ends it (`end_foreign_gesture`), which
         // cancels this tool and drops its press.
-        let drags = self.scope.with_app(|app| tool == Tool::ObjectSelection || retouch_ui::patch_drags_selection(app, at, mods));
+        let rectangle = tool == Tool::ObjectSelection && !self.lasso_probe.object(); // Pigment: Lasso mode (B16)
+        let drags = self.scope.with_app(|app| rectangle || retouch_ui::patch_drags_selection(app, at, mods));
         if drags {
             state.press = Some(PatchPress::new(tool, at, mods));
             state.last = at;
@@ -194,7 +205,8 @@ impl CanvasTool for RetouchTool<'_> {
             return ToolAction::Claimed;
         }
         if self.lassos() {
-            return state.lasso.pass(&self.probe).press(pointer, cx);
+            state.object_lasso.press(at, mods); // Pigment (B16)
+            return state.lasso.pass(&self.lasso_probe).press(pointer, cx);
         }
         ToolAction::Ignored
     }
@@ -211,7 +223,7 @@ impl CanvasTool for RetouchTool<'_> {
             state.last = doc_point(pointer, cx);
             state.shift = pointer.mods.shift;
         } else if self.lassos() {
-            state.lasso.pass(&self.probe).drag(pointer, cx);
+            state.lasso.pass(&self.lasso_probe).drag(pointer, cx);
         }
     }
 
@@ -223,7 +235,8 @@ impl CanvasTool for RetouchTool<'_> {
         }
         let Some(press) = state.press.take() else {
             if self.lassos() {
-                state.lasso.pass(&self.probe).release(pointer, cx);
+                state.lasso.pass(&self.lasso_probe).release(pointer, cx);
+                state.object_lasso.release(); // Pigment (B16)
             }
             return;
         };
@@ -249,22 +262,23 @@ impl CanvasTool for RetouchTool<'_> {
 
     fn hover(&mut self, pointer: &ToolPointer, cx: &mut ToolContext<'_>) {
         if self.lassos() {
-            self.state.borrow_mut().lasso.pass(&self.probe).hover(pointer, cx);
+            self.state.borrow_mut().lasso.pass(&self.lasso_probe).hover(pointer, cx);
         }
     }
 
     fn cancel(&mut self, reason: CancelReason, cx: &mut ToolContext<'_>) {
         let mut state = self.state.borrow_mut();
         state.press = None;
+        state.object_lasso.cancel(); // Pigment (B16)
         state.drag.cancel(&self.probe, reason, cx);
         if self.lassos() {
-            state.lasso.pass(&self.probe).cancel(reason, cx);
+            state.lasso.pass(&self.lasso_probe).cancel(reason, cx);
         }
     }
 
     fn paint(&self, draw: &Draw<'_>, cx: &ToolContext<'_>) {
         if self.lassos() {
-            self.state.borrow_mut().lasso.pass(&self.probe).paint(draw, cx);
+            self.state.borrow_mut().lasso.pass(&self.lasso_probe).paint(draw, cx);
         }
     }
 
@@ -284,6 +298,10 @@ impl CanvasTool for RetouchTool<'_> {
         let press = state.press.as_ref().map(|p| (p.start, p.modifiers));
         let at = cx.pointer.as_ref().map(|pointer| doc_point(pointer, cx));
         let badge = self.scope.with_app(|app| match self.tool {
+            // Pigment: an open lasso outline shows its own operation (B16).
+            Tool::ObjectSelection if self.lasso_probe.object() && state.lasso.outline_operation().is_some() => {
+                state.lasso.outline_operation().and_then(|op| op.badge())
+            }
             Tool::ObjectSelection => {
                 let mods = press.map_or(cx.mods, |(_, mods)| mods);
                 tool_feedback::selection_op(Tool::ObjectSelection, app.ui.selection_mode, mods, tool_feedback::has_selection(app)).badge()
@@ -300,7 +318,7 @@ impl CanvasTool for RetouchTool<'_> {
     /// Content-Aware Move lasso takes them as the lasso says.
     fn takes_every_move(&self) -> bool {
         let mut state = self.state.borrow_mut();
-        state.drag.active() || (self.lassos() && state.lasso.pass(&self.probe).takes_every_move())
+        state.drag.active() || (self.lassos() && state.lasso.pass(&self.lasso_probe).takes_every_move())
     }
 
     fn command_form(&self) -> ToolPath {

@@ -88,7 +88,16 @@ pub fn grabcut_with(img: &RgbImage, trimap: &mut [u8], iters: usize, ctl: &Inter
 /// inside = probable foreground). Runs on a working copy of about `work_px` pixels, then re-cuts
 /// the boundary at full resolution. `canvas` bounds the analysis.
 pub fn object_select(sampler: &dyn Sampler, canvas: Rect, rect: Rect, work_px: usize) -> Option<Region> {
+    // Pigment: the body is `object_select_in`'s, with the rectangle as the region (B16).
     let rect = rect.intersect(&canvas);
+    object_select_in(sampler, canvas, rect, &|x, y| rect.contains(x, y), work_px)
+}
+
+/// Pigment (B16): Object Selection over any drawn region (the Lasso mode). `bounds` holds the
+/// region and `inside(x, y)` says whether document pixel `(x, y)` is in it: probable foreground
+/// inside, background outside. [`object_select`] is this with a rectangle.
+pub fn object_select_in(sampler: &dyn Sampler, canvas: Rect, bounds: Rect, inside: &dyn Fn(i32, i32) -> bool, work_px: usize) -> Option<Region> {
+    let rect = bounds.intersect(&canvas);
     if rect.width() < 2 || rect.height() < 2 {
         return None;
     }
@@ -101,7 +110,7 @@ pub fn object_select(sampler: &dyn Sampler, canvas: Rect, rect: Rect, work_px: u
     // Working pixel (x, y) covers doc pixels [x0 + x·step, …); its centre decides inside/outside.
     let inside = |x: usize, y: usize| {
         let (cx, cy) = (window.x0 + (x * step + step / 2) as i32, window.y0 + (y * step + step / 2) as i32);
-        rect.contains(cx, cy)
+        rect.contains(cx, cy) && inside(cx, cy) // Pigment: the drawn region (B16)
     };
     let mut any_bg = false;
     for y in 0..lh {

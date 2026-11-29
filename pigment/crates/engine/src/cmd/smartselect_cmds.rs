@@ -412,6 +412,10 @@ fn object_selection(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(why) = s.active().and_then(|d| object_mode_refusal(d.doc.mode)) {
         return Err(EngineError::Other(why.into()));
     }
+    if let Some(out) = object_lasso::try_run(s, p)? {
+        // Pigment: Lasso mode and Object Subtract (B16)
+        return Ok(out);
+    }
     if p.get("rect").is_none()
         && let Some(pt) = point_param(p)
     {
@@ -616,7 +620,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "select.object",
             "Object Selection",
             [],
-            r##"{"rect":[x,y,w,h] | "point":[x,y],"mode":"replace|add|subtract|intersect"="replace","sampleAllLayers":bool=false,"hardEdge":bool=true} (point: the Object Finder's object under the point, as hovering previews it; hardEdge off: a softer rim, up to one pixel further out on the left and top and two on the right and bottom)"##,
+            r##"{"rect":[x,y,w,h] | "point":[x,y],"mode":"replace|add|subtract|intersect"="replace","sampleAllLayers":bool=false,"hardEdge":bool=true,"lasso":[[x,y],…≥3],"objectSubtract":bool=true} (point: the Object Finder's object under the point, as hovering previews it; hardEdge off: a softer rim, up to one pixel further out on the left and top and two on the right and bottom; lasso, in place of rect: the object inside the drawn outline; objectSubtract false with mode subtract: the drawn rect or lasso itself is removed, with no object search)"##, // Pigment: lasso, objectSubtract (B16)
             has_doc,
             object_selection
         ),
@@ -650,7 +654,10 @@ pub fn specs() -> Vec<CommandSpec> {
 mod focus_more; // Pigment: Focus Area's Auto, Soften Edge and Output To, refineMode (B14)
 #[cfg(test)]
 mod focus_more_tests;
-mod output; // Pigment: refine_edge's output block, shared with Focus Area (B14) // Pigment (B14)
+mod object_lasso; // Pigment: Object Selection's Lasso mode and Object Subtract (B16)
+#[cfg(test)]
+mod object_lasso_tests;
+mod output; // Pigment: refine_edge's output block, shared with Focus Area (B14) // Pigment (B14) // Pigment (B16)
 
 #[cfg(test)]
 mod object_hard_edge_tests;
