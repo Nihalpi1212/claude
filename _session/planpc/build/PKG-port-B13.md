@@ -163,7 +163,7 @@ Docs: `docs/FORK.md` (new section), `docs/parity/README.md` row 175 ("Done in 0.
 - `cargo clippy -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests -- -D warnings`: clean.
 - `python3 scripts/pigment-rebrand.py --check`: clean.
 - Panic hunt: pass.
-- Whole interface suite (nextest `--profile ci -j 3 --lib --bins --tests`): UI_SUITE_RESULT
+- Whole interface suite (nextest `--profile ci -j 3 --lib --bins --tests`): **3915 passed, 6 skipped, 0 failed** (1041 s), after the last code change.
 - Not needed: xtask layers (no crate), panel-commands and scorecard (no preference, no panel command; the menu row
   comes from the engine spec, and `parity-checklist.md` is generated from `menu_catalog.rs`, which is untouched).
   CI's `clippy --workspace --all-targets` was not run here: no example or bench matches `FilterParams` exhaustively
@@ -205,7 +205,7 @@ Docs: `docs/FORK.md` (new section), `docs/parity/README.md` row 175 ("Done in 0.
 
 - `5867a1a` Pigment Shake Reduction (B13), algo
 - `3464ce8` Pigment Shake Reduction (B13), engine
-- UI_COMMIT Pigment Shake Reduction (B13), interface and docs
+- `13f499f` Pigment Shake Reduction (B13), interface and docs
 
 All pushed. CI was not waited for on the last push.
 
