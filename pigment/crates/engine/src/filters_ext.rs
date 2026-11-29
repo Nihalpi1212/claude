@@ -853,7 +853,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "filter.blurGallery.pathBlur",
             "Path Blur…",
             ["Filter", "Blur Gallery"],
-            r##"{"speed":0..500=50,"taper":0..100=0,"startX":0..1=0.2,"startY":0..1=0.5,"endX":0..1=0.8,"endY":0..1=0.5,"paths":json,"strobeStrength":0..100=0,"strobeFlashes":1..100=2,"strobeDuration":1..360=10,"noiseType":"uniform|gaussian|grain"="gaussian","noiseAmount":0..100=0,"noiseSize":0..100=25,"noiseRoughness":0..100=50,"noiseColor":0..100=0,"noiseHighlights":0..100=0,"monochromatic":bool,"seed":u32=0}"##
+            r##"{"speed":0..500=50,"taper":0..100=0,"startX":0..1=0.2,"startY":0..1=0.5,"endX":0..1=0.8,"endY":0..1=0.5,"paths":json,"centered":bool=true,"mode":"basic|rearSyncFlash"="basic","strobeStrength":0..100=0,"strobeFlashes":1..100=2,"strobeDuration":1..360=10,"noiseType":"uniform|gaussian|grain"="gaussian","noiseAmount":0..100=0,"noiseSize":0..100=25,"noiseRoughness":0..100=50,"noiseColor":0..100=0,"noiseHighlights":0..100=0,"monochromatic":bool,"seed":u32=0}"##
         ),
         // Other
         cmd!("filter.other.custom", "Custom…", ["Filter", "Other"], r##"{"kernel":int[25],"scale":1..9999=1,"offset":-9999..9999=0}"##),
