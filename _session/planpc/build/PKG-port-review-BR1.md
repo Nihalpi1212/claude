@@ -9,7 +9,14 @@ not covered.
 `gh run list` at about 07:45 UTC Nov 29: every finished run of the group was green or cancelled by a later push (B9
 84f47c0, B10 3d64979, B11 65d93e9 and 9081bba, B13 5867a1a green; B10 013f175 and B12 39d7f97 and 3eac0c1
 cancelled). B13's engine (3464ce8) was in progress and B13's interface (13f499f) pending. Nothing was red.
-**Check first:** this review's runs (72ec6df, 55407245 and the last one in "Commits").
+**Check first:** this review's runs, 72ec6df (cancelled by the next push) and 5540724.
+
+## Commits
+
+- `72ec6df` Pigment review BR1, Blur Gallery pins (B10), interface and engine (the pins fix, its two harness tests,
+  the engine's mode and `.pigment` tests, FORK.md).
+- `5540724` Pigment review BR1, Shake Reduction in Pigment 0.4 documents (B13), io (the legacy mapping, its test,
+  FORK.md).
 
 ## Found and fixed
 
@@ -79,9 +86,24 @@ cancelled). B13's engine (3464ce8) was in progress and B13's interface (13f499f)
 
 ## Checks
 
-See the report's "checks"; all with `-j 4`, `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
+All with `-j 4` (nextest `-j 3` for the whole interface suite), `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0
 CARGO_PROFILE_TEST_STRIP=symbols`, `TMPDIR=/dev/shm/pt` and CI's `CRAFT_I18N_DIR`/`CRAFT_FONTS_DIR`, one cargo process
 at a time.
+- algo, the group's tests (`gallery|lens|shake`): 80 passed.
+- engine, the group's tests (`gallery_fx|lens|shake`): 41 passed; the new `modes_tests`: 2 passed.
+- io, `legacy_pigment`: 79 passed (with the new Shake Reduction mapping test).
+- interface, the group's tests (`snap_spacing|gallery_fx_ui|path_blur_ui|lens_correction_ui|shake_ui|blur_pins`):
+  35 passed and the 2 new pins tests failed before the fix; after it `blur_pins|gallery_fx_ui|path_blur_ui` 16 of 16.
+- interface, whole suite (`nextest --profile ci -j 3 --lib --bins --tests`): 3916 passed, 6 skipped, 1 failed:
+  `it ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text` ("not enough working memory" for a
+  radius-99999 Gaussian Blur). It fails here alone too now, with 14 GB available but 8 GB of page cache after the
+  builds: the working-memory budget (`raster/src/memory/system.rs`, cgroup `memory.current`) reads this container's
+  state. B11-B13's full runs passed it and nothing in this review touches it; CI decides.
+- `cargo fmt --all -- --check`: clean. `cargo clippy -D warnings`: engine `--lib --tests`, io `--lib --tests`,
+  interface `--lib --bins --tests --features photocraft-io/heif`: clean.
+- `python3 pigment/scripts/pigment-rebrand.py --check`: clean.
+- Not run: the panic hunt (no command changed in this review; B10-B13 ran it), xtask layers/panel-commands/scorecard
+  (no crate, preference or panel command), CI's `clippy --workspace --all-targets`.
 
 ## For group BR2
 
