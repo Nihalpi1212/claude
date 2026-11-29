@@ -202,10 +202,11 @@ fn script_params_map_each_scripts_rows() {
     }
 }
 
-/// Review BR2: a remembered Place Along Path in a document without a path holds OK with the
-/// reason (Photoshop greys it), instead of running a fill that can only fail.
+/// Review BR2: a remembered Place Along Path in a document without a path is not offered: the
+/// framework drops a remembered choice its row greys, so the dialog shows None and OK fills the
+/// plain pattern, with no engine error (B18 had recorded this as an open error case).
 #[test]
-fn a_remembered_place_along_path_without_a_path_holds_ok() {
+fn a_remembered_place_along_path_without_a_path_falls_back_to_none() {
     let mut app = app();
     app.run("path.set", json!({"path": {"subpaths": [{"knots": [[2, 18], [46, 18]]}]}})).unwrap();
     let id = fill_ui::open(&mut app);
@@ -213,18 +214,17 @@ fn a_remembered_place_along_path_without_a_path_holds_ok() {
     set(&mut app, id, SCRIPT, json!("placeAlongPath")).unwrap();
     confirm(&mut app, id);
     assert_eq!(open_count(&app), 0, "with a path OK fills");
-    // A new document without a path: the dialog remembers Place Along Path.
+    // A new document without a path.
     app.run("file.new", json!({"width": 48, "height": 36, "background": "transparent"})).unwrap();
     let steps = history(&app).len();
     let id = fill_ui::open(&mut app);
     crate::dialogs::testing::show(&mut app);
-    assert_eq!(fields(&app, id).text(SCRIPT), Some("placeAlongPath"), "remembered");
-    let held = check(&app, &fields(&app, id)).expect_err("held without a path");
-    assert!(held.as_str().contains("needs a path"), "{held:?}");
+    let f = fields(&app, id);
+    assert_eq!(f.text("contents"), Some("pattern"), "Contents is remembered");
+    assert_eq!(f.text(SCRIPT).unwrap_or(NONE), NONE, "the greyed Place Along Path is not restored");
     confirm(&mut app, id);
-    assert_eq!(open_count(&app), 1, "OK is held: the dialog stays open");
-    assert_eq!(history(&app).len(), steps, "nothing ran");
-    // Choosing None lets OK through.
-    set(&mut app, id, SCRIPT, json!(NONE)).unwrap();
-    assert!(check(&app, &fields(&app, id)).is_ok());
+    assert_eq!(open_count(&app), 0);
+    assert_eq!(history(&app).len(), steps + 1, "OK fills");
+    let (_, p) = app.session.journal.last().cloned().unwrap();
+    assert_eq!((p["contents"].as_str(), p.get("script")), (Some("pattern"), None), "{p}");
 }

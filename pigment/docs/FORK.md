@@ -2163,8 +2163,9 @@ procedural patterns, not scripts.
 | `crates/engine/src/cmd/vector_cmds.rs`, `vector_cmds/paths.rs` | `resolve_path` crate-visible (re-exported with `is_work` and `path_mut`) |
 | `crates/engine/src/cmd/atn_cmds/steps_layer.rs` | `fill_to` returns `None` for a scripted Fill |
 | `crates/engine/tests/panic_hunt.rs` | five scripted-pattern rows |
+| `crates/automation/src/workspace/tests.rs` | review BR2: `edit.fill` in `documents_filesystem_path_params`' document-path list (`script.path` names a document path, not a host file; CI's `registry_filesystem_path_params_are_classified` failed on 5fa3c09a without it) |
 | `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod fill_script_rows;` |
-| `crates/ui-egui/src/dialogs/fill_ui.rs` | `rows` takes `has_path` (`fill_script_rows::has_path`) and appends the script rows; the Contents row `.resets(["script"])`; `defaults` sets Script None; `open` holds the Paths panel's path (`scriptPath`); `params` adds `script` under Pattern; `check` ends with `fill_script_rows::check` (review BR2: a remembered Place Along Path holds OK in a document with no path) |
+| `crates/ui-egui/src/dialogs/fill_ui.rs` | `rows` takes `has_path` and appends the script rows; the Contents row `.resets(["script"])`; `defaults` sets Script None; `open` holds the Paths panel's path (`scriptPath`); `params` adds `script` under Pattern |
 
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 

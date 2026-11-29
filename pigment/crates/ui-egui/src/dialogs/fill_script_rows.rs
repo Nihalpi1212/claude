@@ -160,21 +160,6 @@ pub fn rows(has_path: bool) -> Vec<Param> {
     out
 }
 
-/// Whether the active document has a path Place Along Path can follow: the Paths panel's (selected, else the work
-/// path shown, else the active layer's), or the work path.
-pub(crate) fn has_path(app: &crate::PhotocraftApp) -> bool {
-    crate::tools::vector_ui::active_path_name(app).is_some() || app.session.active().is_some_and(|st| st.doc.work_path.is_some())
-}
-
-/// OK is held while the Script is Place Along Path and the document has no path (a remembered choice from a
-/// document that had one): Photoshop greys it, and the fill would only fail.
-pub(crate) fn check(app: &crate::PhotocraftApp, f: &DialogFields) -> Result<(), Label> {
-    if f.text("contents") == Some("pattern") && f.text(SCRIPT) == Some(Script::PlaceAlongPath.id()) && !has_path(app) {
-        return Err(Label::from(tl!("Place Along Path needs a path: draw one with the Pen tool or select one in the Paths panel")));
-    }
-    Ok(())
-}
-
 /// The Script menu's default (None) in Fill's defaults.
 pub fn defaults(f: &mut DialogFields) {
     f.set(SCRIPT, NONE);

@@ -1077,6 +1077,8 @@ fn documents_filesystem_path_params(id: &str, params: &str) -> bool {
             | "layer.new.frame"
             // `"stepName":"Transform Path"` names the History step, not a host file.
             | "edit.transform"
+            // Pigment (B18, review BR2): `script.path` names the document path Place Along Path follows.
+            | "edit.fill"
     ) || id.starts_with("layer.newFillLayer.")
         || id.starts_with("layer.newAdjustmentLayer.")
     {
