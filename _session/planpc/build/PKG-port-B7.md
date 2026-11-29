@@ -119,14 +119,17 @@ Runs use the brief's variables and craft-fonts cc9269c.
   picker gets `FontPreviewSize::None`, and a Preferences change moves the check.
   Targeted run (`missing_fonts view_cmds file_open jobs_ui profile_open menus`): 202 passed.
   Whole suite `nextest --profile ci -j 3 -p photocraft-ui-egui --features photocraft-io/heif --lib --bins --tests`:
-  RESULT_PLACEHOLDER
+  3879 run, 3878 passed, 6 skipped, 1 failed: `ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text`,
+  the known container-only "not enough working memory" failure (B1's notes); after `echo 1 > /proc/sys/vm/drop_caches`
+  all 31 `ai_assistant` tests pass.
 - Checks: `cargo fmt --all -- --check`, `cargo clippy -p photocraft-engine -p photocraft-ui-egui --all-targets -- -D
   warnings`, `python3 scripts/pigment-rebrand.py --check`, `cargo xtask parity` (667 of 667), `cargo xtask scorecard`
   (regenerated; `--check` clean), `cargo xtask layers`, `cargo xtask panel-commands`: all OK. No preference was added.
 
 ## Commits
 Pushed to `claude/pigment-photocraft`; CI on the last push was not waited for (the next engineer checks it first).
-COMMITS_PLACEHOLDER
+- `9cb12319` Pigment missing fonts by PostScript name (B7), engine
+- `9f78f223` Pigment Manage Missing Fonts and Font Preview Size None (B7), interface and docs
 
 ## For the project's owner
 
