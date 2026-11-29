@@ -6,8 +6,7 @@ REBASE-BR2 "B16" (which wins). Group BR2's second package (the spec's order: B14
 ## Commits (pushed to `claude/pigment-photocraft`)
 
 - `1b94cf5a`: Pigment Object Selection Lasso mode and Object Subtract (B16), algo and engine.
-- the interface and docs commit (see the return or `git log`): Pigment Object Selection Mode and Object Subtract
-  (B16), interface and docs.
+- `a6d38978`: Pigment Object Selection Mode and Object Subtract (B16), interface and docs.
 
 I did not wait for CI on the last push.
 
@@ -66,6 +65,8 @@ At 10:05 UTC Nov 29 the newest finished run, on `f49808da` (B14's engine commit)
   - Switching the Mode back to Rectangle drops an outline left open between clicks.
   - The cursor shows an open outline's operation badge.
 - `finish_object_selection` (the rectangle) sends `objectSubtract` too.
+- **Reset Tool** (and tool presets, which share `option_keys`) cover `object_mode` and `object_subtract`
+  (`tools/tool_reset.rs`; upstream's `every_option_belongs_to_a_tool` requires it).
 - `docs/FORK.md`: a new section, "Object Selection › Mode (Rectangle or Lasso) and Object Subtract", with the hooks
   table.
 - `docs/parity/README.md`: the row "Object Selection: Lasso mode, Object Subtract, Hard Edge" now reads done in 0.6.
@@ -123,6 +124,7 @@ Row 34 is **done**:
 - `ui-egui/src/tools/retouch_ui.rs`: `mod object_lasso;`; `objectSubtract` in the rectangle call.
 - `ui-egui/src/tools/retouch_ui/bar.rs`: `mod object_mode;`. `bar/select.rs`: Mode, Object Subtract, the hint.
 - `ui-egui/src/tools.rs`: the tests module.
+- `ui-egui/src/tools/tool_reset.rs`: `object_mode` and `object_subtract` in Object Selection's `reset!` list.
 
 ## Tests
 
@@ -141,7 +143,7 @@ Row 34 is **done**:
   - `Inside` matches the Lasso's unsmoothed coverage on a self-crossing star (even-odd).
   - Upstream's `object_hard_edge_tests`, `object_transparent_layer_tests`, `object_mode_refusal_tests` and
     `smartselect_cmds::tests` are green.
-- interface, `tools::object_selection_lasso_tests` (9), through the canvas tool host:
+- interface, `tools::object_selection_lasso_tests` (10), through the canvas tool host:
   - a lasso drag journals `select.object` with `lasso` (≥ 3 points, no rect, mode, objectSubtract, hardEdge,
     sampleAllLayers) as one step, and selects the red block but not the background inside the outline;
   - ⇧ adds and ⌥ subtracts (the journaled mode);
@@ -151,7 +153,8 @@ Row 34 is **done**:
   - a click in Lasso mode is the Object Finder's (point), ⇧-click adds, and a click inside the selection deselects;
   - with Object Finder off a click is a Quick Selection dab, and a press inside the selection draws an outline;
   - the options' defaults, old stored options without the fields, and the round trip;
-  - the options bar shows Mode and Object Subtract, the hint follows the Mode, and the check box sets the option.
+  - the options bar shows Mode and Object Subtract, the hint follows the Mode, and the check box sets the option;
+  - Reset Tool sets both back, and another tool's reset keeps them.
 - Runs, all with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_STRIP=symbols`,
   `TMPDIR=/dev/shm/pt` and CI's `CRAFT_I18N_DIR` and `CRAFT_FONTS_DIR`:
   - engine `smartselect_cmds::` nextest: 67 of 67;
@@ -159,8 +162,11 @@ Row 34 is **done**:
     291 of 291;
   - panic hunt (`--test panic_hunt -- --ignored`): passed;
   - interface, Object Selection, retouch, Patch, CAM and lasso tests: 124 of 124;
-  - interface, whole suite (`nextest --profile ci -j 3 --lib --bins --tests --features photocraft-io/heif`):
-    see "Whole interface suite" below.
+  - interface, whole suite (`nextest --profile ci -j 3 --lib --bins --tests --features photocraft-io/heif`), before
+    the Reset Tool fix: 3935 run, 3934 passed, 1 failed, 6 skipped. The failure was
+    `tools::tool_reset::tests::every_option_belongs_to_a_tool` (the new options were no tool's), which I fixed. This
+    time `it ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text` passed here too;
+  - after the fix, the interface's tool_reset, tool_preset, object_selection, retouch and options_bar tests: 144 of 144.
 
 ## Checks
 

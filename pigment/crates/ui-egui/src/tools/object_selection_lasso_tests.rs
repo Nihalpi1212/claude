@@ -222,3 +222,18 @@ fn the_bar_shows_mode_and_object_subtract() {
     h.run_steps(2);
     assert!(!h.state().ui.tool_options.object_subtract, "the check box sets the option");
 }
+
+#[test]
+fn reset_tool_sets_the_mode_and_object_subtract_back() {
+    let ctx = egui::Context::default();
+    let mut app = app();
+    app.ui.tool_options.object_subtract = false;
+    crate::menus::invoke(&mut app, &ctx, "tool.reset", json!({})).unwrap();
+    assert_eq!(app.ui.tool_options.object_mode, ObjectMode::Rectangle);
+    assert!(app.ui.tool_options.object_subtract);
+    // Another tool's reset keeps them.
+    app.ui.tool_options.object_mode = ObjectMode::Lasso;
+    app.ui.tool = Tool::QuickSelection;
+    crate::menus::invoke(&mut app, &ctx, "tool.reset", json!({})).unwrap();
+    assert_eq!(app.ui.tool_options.object_mode, ObjectMode::Lasso);
+}

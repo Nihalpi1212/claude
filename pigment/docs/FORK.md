@@ -1981,6 +1981,7 @@ the found object. Hard Edge (#12855) is upstream's, measured against the referen
 | `crates/ui-egui/src/tools/retouch_ui/bar.rs` | `mod object_mode;` |
 | `crates/ui-egui/src/tools/retouch_ui/bar/select.rs` | the Mode menu, the Object Subtract check box and the hint by Mode |
 | `crates/ui-egui/src/tools.rs` | the `object_selection_lasso_tests` module |
+| `crates/ui-egui/src/tools/tool_reset.rs` | `object_mode` and `object_subtract` in Object Selection's `reset!` list (Reset Tool and tool presets) |
 
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
