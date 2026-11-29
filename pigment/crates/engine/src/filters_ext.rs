@@ -236,7 +236,7 @@ const PARAMS: &[(&str, Build)] = &[
 /// Algorithm parameters for the ids this module owns (Photoshop dialog units).
 pub fn params_for(id: &str, p: &Value) -> Option<FilterParams> {
     match PARAMS.iter().find(|(k, _)| *k == id) {
-        Some((_, build)) => Some(build(p)),
+        Some((_, build)) => Some(crate::gallery_fx_params::wrap(id, build(p), p)), // Pigment: Blur Gallery effects (B10)
         None => crate::gallery_cmds::params_for(id, p),
     }
 }
@@ -829,31 +829,31 @@ pub fn specs() -> Vec<CommandSpec> {
             "filter.blurGallery.tiltShift",
             "Tilt-Shift…",
             ["Filter", "Blur Gallery"],
-            r##"{"blur":0..500=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"angle":-90..90=0,"focus":0..1=0.1,"transition":0.01..1=0.15}"##
+            r##"{"blur":0..500=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"angle":-90..90=0,"focus":0..1=0.1,"transition":0.01..1=0.15,"bokehLight":0..100=0,"bokehColor":0..100=0,"lightRangeLow":0..255=191,"lightRangeHigh":0..255=255,"noiseType":"uniform|gaussian|grain"="gaussian","noiseAmount":0..100=0,"noiseSize":0..100=25,"noiseRoughness":0..100=50,"noiseColor":0..100=0,"noiseHighlights":0..100=0,"monochromatic":bool,"seed":u32=0}"##
         ),
         cmd!(
             "filter.blurGallery.irisBlur",
             "Iris Blur…",
             ["Filter", "Blur Gallery"],
-            r##"{"blur":0..500=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"radiusX":0.01..1=0.35,"radiusY":0.01..1=0.25,"angle":-180..180=0,"roundness":0..100=0,"feather":0..0.99=0.5,"pins":json}"##
+            r##"{"blur":0..500=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"radiusX":0.01..1=0.35,"radiusY":0.01..1=0.25,"angle":-180..180=0,"roundness":0..100=0,"feather":0..0.99=0.5,"pins":json,"bokehLight":0..100=0,"bokehColor":0..100=0,"lightRangeLow":0..255=191,"lightRangeHigh":0..255=255,"noiseType":"uniform|gaussian|grain"="gaussian","noiseAmount":0..100=0,"noiseSize":0..100=25,"noiseRoughness":0..100=50,"noiseColor":0..100=0,"noiseHighlights":0..100=0,"monochromatic":bool,"seed":u32=0}"##
         ),
         cmd!(
             "filter.blurGallery.fieldBlur",
             "Field Blur…",
             ["Filter", "Blur Gallery"],
-            r##"{"blur":0..500=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"pins":json}"##
+            r##"{"blur":0..500=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"pins":json,"bokehLight":0..100=0,"bokehColor":0..100=0,"lightRangeLow":0..255=191,"lightRangeHigh":0..255=255,"noiseType":"uniform|gaussian|grain"="gaussian","noiseAmount":0..100=0,"noiseSize":0..100=25,"noiseRoughness":0..100=50,"noiseColor":0..100=0,"noiseHighlights":0..100=0,"monochromatic":bool,"seed":u32=0}"##
         ),
         cmd!(
             "filter.blurGallery.spinBlur",
             "Spin Blur…",
             ["Filter", "Blur Gallery"],
-            r##"{"blurAngle":0..360=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"radiusX":0.01..1=0.3,"radiusY":0.01..1=0.3,"angle":-180..180=0,"pins":json}"##
+            r##"{"blurAngle":0..360=15,"centerX":0..1=0.5,"centerY":0..1=0.5,"radiusX":0.01..1=0.3,"radiusY":0.01..1=0.3,"angle":-180..180=0,"pins":json,"strobeStrength":0..100=0,"strobeFlashes":1..100=2,"strobeDuration":1..360=10,"noiseType":"uniform|gaussian|grain"="gaussian","noiseAmount":0..100=0,"noiseSize":0..100=25,"noiseRoughness":0..100=50,"noiseColor":0..100=0,"noiseHighlights":0..100=0,"monochromatic":bool,"seed":u32=0}"##
         ),
         cmd!(
             "filter.blurGallery.pathBlur",
             "Path Blur…",
             ["Filter", "Blur Gallery"],
-            r##"{"speed":0..500=50,"taper":0..100=0,"startX":0..1=0.2,"startY":0..1=0.5,"endX":0..1=0.8,"endY":0..1=0.5,"paths":json}"##
+            r##"{"speed":0..500=50,"taper":0..100=0,"startX":0..1=0.2,"startY":0..1=0.5,"endX":0..1=0.8,"endY":0..1=0.5,"paths":json,"strobeStrength":0..100=0,"strobeFlashes":1..100=2,"strobeDuration":1..360=10,"noiseType":"uniform|gaussian|grain"="gaussian","noiseAmount":0..100=0,"noiseSize":0..100=25,"noiseRoughness":0..100=50,"noiseColor":0..100=0,"noiseHighlights":0..100=0,"monochromatic":bool,"seed":u32=0}"##
         ),
         // Other
         cmd!("filter.other.custom", "Custom…", ["Filter", "Other"], r##"{"kernel":int[25],"scale":1..9999=1,"offset":-9999..9999=0}"##),
