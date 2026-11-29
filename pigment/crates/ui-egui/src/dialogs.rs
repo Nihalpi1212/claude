@@ -765,6 +765,7 @@ pub mod export_dialog;
 pub(crate) mod fade_modes;
 pub mod file_forms;
 pub mod file_ui;
+pub(crate) mod fill_script_rows; // Pigment: Fill › Pattern › Script rows (B18)
 pub mod fill_ui;
 pub mod filter_dialog;
 pub(super) mod filter_preview_ui;

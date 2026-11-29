@@ -155,7 +155,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Color Lookup Tables (export) | Partial | Done in 0.6: `.cube`, `.3dl`, `.csp` and ICC (RGB documents) at once, Description, Copyright, Quality up to 256 points, lowercase extensions | F2 |
 | Export As: GIF | Done | Done in 0.6: GIF in Export As, with Transparency | F2 |
 | Open: AVIF | Done | Done in 0.6: AVIF opens (8, 10 and 12-bit, alpha, grids, rotation, ICC, Exif and XMP), read only | F3 |
-| Fill: Scripted Patterns | Approximate | Missing | B18 |
+| Fill: Scripted Patterns | Approximate | Done in 0.6: Edit › Fill › Pattern › Script with the six scripts (Brick Fill, Cross Weave, Place Along Path, Random Fill, Spiral, Symmetry Fill) and their options; a recorded Fill replays the same copies | B18 |
 | Presets › Export/Import Presets and Migrate Presets † | Done | Done in 0.6: every kind, `.pigment-bundle`, Migrate Presets from Pigment 0.4's folder | P1b, P4 |
 | Presets › Preset Manager † | Done | Partial: three kinds, rename and delete | P1a |
 | File Info: Origin, IPTC, IPTC Extension, GPS Data | Partial | Done in 0.6: Origin, IPTC, IPTC Extension (a list's first entry), GPS Data and Raw Data tabs, Audio/Video, DICOM and history read-only; IPTC-IIM kept in step | F1 |

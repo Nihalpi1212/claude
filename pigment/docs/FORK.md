@@ -2120,6 +2120,47 @@ leash) is always the framework's `StraightLinePreview` in the theme's overlay co
 `stroke` token for the line and the dot while keeping the halo. With it, `brush_leash::show` would always hand the line
 to the framework and drop its own painter.
 
+### Edit › Fill › Pattern › Script (Scripted Patterns)
+
+PORTS-B B18 (row 37, REBASE-BR2 "B18"). Upstream's Fill tiles a pattern only; "Bricks" and "Weave" are plain
+procedural patterns, not scripts.
+- **The scripts** (`crates/algo/src/scripted_patterns.rs`, new; tests in `scripted_patterns/tests.rs`): the
+  JavaScript Pigment's `scriptPlacements`, `symmetryOps` and `recolorTile` ported line for line (Brick Fill, Cross
+  Weave, Place Along Path, Random Fill, Spiral, Symmetry Fill with nine symmetry types). One random number generator,
+  the crate's SplitMix64 seeded with the fill's seed (the JavaScript app used mulberry32, so a JavaScript seed places
+  other copies). More than 50 000 copies is an error, where the JavaScript app stopped placing silently. `render`
+  draws the copies in order over transparent, bilinear from the tile (transparent beyond its edges), recoloured per
+  sample (no 5° / 2 % cache, so the colours are exact), in parallel bands of 64 rows that check the job's cancel flag
+  per band and per copy row; `extra_bytes` counts what it holds beyond its output.
+- **The command** (`crates/engine/src/cmd/fill_cmds/script.rs`, new; tests in `script/tests.rs`):
+  `edit.fill {"contents":"pattern","script":{"id":…}}` with every option key strict (unknown keys, wrong types and
+  values outside Photoshop's ranges are errors). The copies are placed on the calling thread; rendering is a job
+  (`jobs::run`: cancellable in the background), refused first when the area's RGBA, the tile and the copies would
+  pass the dense-buffer budget. The result is blended like any Fill (mode, opacity, Preserve Transparency, selection,
+  one "Fill" state). Place Along Path follows `script.path` (`work`, `layer` or a saved path; by default the work
+  path, else the layer's path), flattened at half a pixel; without one it is an error. **The seed:** a script
+  without one gets a fresh seed before the command runs (`script::with_seed`, called by the dispatcher), so the run
+  and the journal see the same params and a recorded Fill replays exactly. A `.atn` export leaves a scripted Fill
+  out of Photoshop's `Fl  ` event (Photoshop's descriptor for scripts was not available to read).
+- **The dialog** (`crates/ui-egui/src/dialogs/fill_script_rows.rs`, new; tests in `fill_script_rows/tests.rs`): under
+  Contents › Pattern, Script (None and the six scripts; Place Along Path greyed without a path) and the field table
+  of the JavaScript `SCRIPTS`. Shared rows (Pattern Scale, Spacing, Color and Brightness Randomness) show under
+  Pattern and take input for the scripts that have them; each script's own rows show while it is chosen; leaving
+  Pattern drops the Script. OK sends the Paths panel's path for Place Along Path, and no seed (the engine draws it).
+  Photoshop asks for a script's options in a second dialog; the form dialog shows them in Fill itself.
+
+| Upstream file | Hook |
+|---|---|
+| `crates/algo/src/lib.rs` | `pub mod scripted_patterns;` |
+| `crates/engine/src/cmd/fill_cmds.rs` | `pub(crate) mod script;`; `script::only_with_pattern` after `contents`; in the pattern arm, `script::fill` when `script` is given |
+| `crates/engine/src/cmd.rs` | the `script` object in `edit.fill`'s params doc |
+| `crates/engine/src/jobs.rs` | `fill_cmds::script::with_seed` in `dispatch`, after the params checks (the journaled seed) |
+| `crates/engine/src/cmd/vector_cmds.rs`, `vector_cmds/paths.rs` | `resolve_path` crate-visible (re-exported with `is_work` and `path_mut`) |
+| `crates/engine/src/cmd/atn_cmds/steps_layer.rs` | `fill_to` returns `None` for a scripted Fill |
+| `crates/engine/tests/panic_hunt.rs` | five scripted-pattern rows |
+| `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod fill_script_rows;` |
+| `crates/ui-egui/src/dialogs/fill_ui.rs` | `rows` takes `has_path` and appends the script rows; the Contents row `.resets(["script"])`; `defaults` sets Script None; `open` holds the Paths panel's path (`scriptPath`); `params` adds `script` under Pattern |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):

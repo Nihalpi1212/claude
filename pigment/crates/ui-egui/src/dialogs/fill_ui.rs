@@ -42,15 +42,17 @@ pub(crate) fn hex(c: [f32; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]))
 }
 
-/// The dialog's rows.
-fn rows(foreground: [f32; 3], first_pattern: Option<String>) -> Vec<Param> {
+/// The dialog's rows. `has_path`: whether Pattern › Script › Place Along Path has a path (Pigment, B18).
+fn rows(foreground: [f32; 3], first_pattern: Option<String>, has_path: bool) -> Vec<Param> {
     let contents = CONTENTS.iter().map(|(k, l)| (k.to_string(), Label::from(tl!(l)))).collect();
     let mut rows = vec![
-        Param::new("contents", tl!("Contents:"), ParamKind::choice(contents, Some("foreground".into()))),
+        // Pigment: leaving Pattern drops the Script (B18), so its rows hide.
+        Param::new("contents", tl!("Contents:"), ParamKind::choice(contents, Some("foreground".into()))).resets([crate::dialogs::fill_script_rows::SCRIPT]),
         Param::new("color", tl!("Color:"), ParamKind::color(Some(foreground))).visible_when("contents", "color"),
         Param::new("pattern", tl!("Custom Pattern:"), ParamKind::pattern(first_pattern)).visible_when("contents", "pattern"),
         Param::new("colorAdaptation", tl!("Color Adaptation"), ParamKind::bool(true)).visible_when("contents", "contentAware"),
     ];
+    rows.extend(crate::dialogs::fill_script_rows::rows(has_path)); // Pigment: Scripted Patterns (B18)
     rows.extend(blending_rows());
     rows
 }
@@ -64,6 +66,7 @@ fn defaults(foreground: [f32; 3], first_pattern: Option<String>) -> DialogFields
         f.set("pattern", id);
     }
     f.set("colorAdaptation", true);
+    crate::dialogs::fill_script_rows::defaults(&mut f); // Pigment: Script None (B18)
     f.set("mode", blend_key(BlendMode::Normal));
     f.set("opacity", 100.0);
     f.set("preserveTransparency", false);
@@ -85,9 +88,15 @@ pub fn open(app: &mut PhotocraftApp) -> DialogId {
     }
     let [r, g, b, _] = app.session.tools.foreground;
     let first = app.session.patterns.items.first().map(|p| p.id.clone());
+    // Pigment: the path Place Along Path follows, as the Paths panel picks it (B18).
+    let script_path = crate::tools::vector_ui::active_path_name(app);
+    if let Some(path) = &script_path {
+        held["scriptPath"] = json!(path);
+    }
     let ctx = app.ctx().clone();
     let patterns = crate::panels::preset_browser::pattern_rows(app, &ctx);
-    let rows = rows([r, g, b], first.clone());
+    let has_path = script_path.is_some() || app.session.active().is_some_and(|st| st.doc.work_path.is_some());
+    let rows = rows([r, g, b], first.clone(), has_path);
     let reset = defaults([r, g, b], first);
     let title = Label::from(tl!("Fill"));
     open_param(app, COMMAND, DialogFields::new(), held, move |fields| {
@@ -113,6 +122,10 @@ pub fn params(f: &DialogFields, held: &Value) -> Value {
         "pattern" => {
             if let Some(id) = f.text("pattern") {
                 p.insert("pattern".into(), json!(id));
+            }
+            // Pigment: Scripted Patterns (B18).
+            if let Some(script) = crate::dialogs::fill_script_rows::script(f, held.get("scriptPath").and_then(Value::as_str)) {
+                p.insert("script".into(), script);
             }
         }
         "contentAware" => {
