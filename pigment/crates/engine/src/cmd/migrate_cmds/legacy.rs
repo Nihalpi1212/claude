@@ -74,32 +74,51 @@ struct Skip {
 }
 
 /// Where the side files are.
-enum Blobs {
+enum Blobs<'a> {
     /// `<folder>/<kind>/<name>`.
     Dir(PathBuf),
-    /// A bundle's `blobs/<kind>/<name>`, read.
-    Map(HashMap<String, Vec<u8>>),
+    /// A bundle's `blobs/<kind>/<name>`, each read when a preset names it; `used` counts what
+    /// they decoded to, at most `MAX_BUNDLE` (hunt P-04: reading every entry first let a small
+    /// bundle of unnamed side files take gigabytes).
+    Zip { zip: photocraft_format::zip::ZipReader<'a>, used: std::cell::Cell<usize> },
 }
 
-impl Blobs {
+impl Blobs<'_> {
     fn get(&self, kind: &str, name: &str) -> Option<Vec<u8>> {
+        use std::io::Read as _;
         if !blob_name_ok(name) {
             return None;
         }
         match self {
             Blobs::Dir(root) => {
+                // A regular file only, and never more than `MAX_BLOB` read (hunt P-05: a FIFO, or a
+                // link to /dev/zero, reports length 0 and would block or grow without end).
                 let path = root.join(kind.replacen(':', "__", 1)).join(name);
-                (std::fs::metadata(&path).ok()?.len() <= MAX_BLOB).then(|| std::fs::read(&path).ok()).flatten()
+                let m = std::fs::metadata(&path).ok()?;
+                if !m.is_file() || m.len() > MAX_BLOB {
+                    return None;
+                }
+                let mut data = Vec::new();
+                std::fs::File::open(&path).ok()?.take(MAX_BLOB + 1).read_to_end(&mut data).ok()?;
+                (data.len() as u64 <= MAX_BLOB).then_some(data)
             }
-            Blobs::Map(m) => m.get(&format!("{kind}/{name}")).cloned(),
+            Blobs::Zip { zip, used } => {
+                let data = zip.read_by_name(&format!("blobs/{kind}/{name}"), MAX_BLOB as usize).ok()?;
+                let total = used.get().saturating_add(data.len());
+                if total > MAX_BUNDLE {
+                    return None;
+                }
+                used.set(total);
+                Some(data)
+            }
         }
     }
 }
 
 /// What a folder or a bundle holds.
-struct Source {
+struct Source<'a> {
     kinds: Vec<(String, Vec<Item>)>,
-    blobs: Blobs,
+    blobs: Blobs<'a>,
     settings: Option<Value>,
     skipped: Vec<Skip>,
     notes: Vec<String>,
@@ -129,7 +148,7 @@ fn clip(s: &str) -> String {
 
 /// The presets of one kind entry (`{ groups, items }`): user presets and changed built-ins, with
 /// their group's name; built-ins as shipped (`{ ref }`) left out.
-fn items_of(kind: &str, entry: &Value, out: &mut Source) -> Vec<Item> {
+fn items_of(kind: &str, entry: &Value, out: &mut Source<'_>) -> Vec<Item> {
     let groups: HashMap<String, String> = entry
         .get("groups")
         .and_then(Value::as_array)
@@ -155,7 +174,7 @@ fn items_of(kind: &str, entry: &Value, out: &mut Source) -> Vec<Item> {
 }
 
 /// The JS store's folder `dir`, or a settings folder holding it as `presets`.
-fn read_folder(dir: &Path) -> Result<Source> {
+fn read_folder(dir: &Path) -> Result<Source<'static>> {
     // As the JS `folderBundle`: a folder without the store's kind files but with `presets` is
     // the settings folder (`settings.json`, `recent.json` and the like are not kind files).
     let has_kind_files = |d: &Path| {
@@ -226,29 +245,15 @@ fn read_folder(dir: &Path) -> Result<Source> {
 }
 
 /// A `.pigment-bundle`'s contents.
-fn read_bundle(bytes: &[u8]) -> Result<Source> {
+fn read_bundle(bytes: &[u8]) -> Result<Source<'_>> {
     let zip = photocraft_format::zip::ZipReader::new(bytes).map_err(|e| super::bad(format!("not a Pigment bundle ({e})")))?;
     let main = zip.read_by_name("bundle.json", MAX_KIND_FILE as usize).map_err(|_| super::bad("not a Pigment bundle (bundle.json is missing)"))?;
     let v: Value = serde_json::from_slice(&main).map_err(|e| super::bad(format!("not a Pigment bundle (bundle.json: {e})")))?;
     let Some(kinds) = v.get("kinds").and_then(Value::as_object).filter(|_| v.get("format").and_then(Value::as_str) == Some(BUNDLE_FORMAT)) else {
         return Err(super::bad("not a Pigment bundle (bundle.json is damaged)"));
     };
-    let mut blobs = HashMap::new();
-    let mut total = 0usize;
-    for e in &zip.entries {
-        let Some(rest) = e.name.strip_prefix("blobs/") else { continue };
-        let Some((kind, name)) = rest.split_once('/') else { continue };
-        if !blob_name_ok(name) {
-            continue;
-        }
-        let data = zip.read(e, MAX_BLOB as usize).map_err(|err| super::bad(format!("the bundle's {} could not be read ({err})", e.name)))?;
-        total += data.len();
-        if total > MAX_BUNDLE {
-            return Err(super::bad("the bundle's side files are too large"));
-        }
-        blobs.insert(format!("{kind}/{name}"), data);
-    }
-    let mut src = Source { kinds: Vec::new(), blobs: Blobs::Map(blobs), settings: None, skipped: Vec::new(), notes: Vec::new(), found: kinds.len() };
+    let blobs = Blobs::Zip { zip, used: std::cell::Cell::new(0) };
+    let mut src = Source { kinds: Vec::new(), blobs, settings: None, skipped: Vec::new(), notes: Vec::new(), found: kinds.len() };
     if v.get("version").and_then(Value::as_u64).is_some_and(|n| n > 1) {
         src.notes.push("the bundle was written by a later Pigment: what this one knows was read".into());
     }
@@ -433,7 +438,7 @@ impl Plan {
         }
     }
 
-    fn patterns(&mut self, items: Vec<Item>, blobs: &Blobs) {
+    fn patterns(&mut self, items: Vec<Item>, blobs: &Blobs<'_>) {
         let mut groups: Vec<Group<String>> = Vec::new();
         for it in items {
             let Some(blob) = it.data.get("blob").and_then(Value::as_str) else {
@@ -511,7 +516,7 @@ impl Plan {
         }
     }
 
-    fn brushes(&mut self, items: Vec<Item>, blobs: &Blobs) {
+    fn brushes(&mut self, items: Vec<Item>, blobs: &Blobs<'_>) {
         for it in items {
             let (brush, notes) = js::brush(&it.data, &mut |name| blobs.get("brushes", name));
             self.note(&it.name, notes);
@@ -530,7 +535,7 @@ impl Plan {
         }
     }
 
-    fn tools(&mut self, items: Vec<Item>, blobs: &Blobs) {
+    fn tools(&mut self, items: Vec<Item>, blobs: &Blobs<'_>) {
         for it in items {
             let d = &it.data;
             let Some(tool) = d.get("tool").and_then(Value::as_str) else {
@@ -565,7 +570,7 @@ impl Plan {
     }
 
     /// `settings.json`: Pigment 0.4's brush presets and swatches, and the Actions panel's sets.
-    fn settings(&mut self, v: &Value, blobs: &Blobs) {
+    fn settings(&mut self, v: &Value, blobs: &Blobs<'_>) {
         if let Some(list) = v.get("brushPresets").and_then(Value::as_array) {
             let items = list
                 .iter()
@@ -635,7 +640,7 @@ fn bump(m: &mut Map<String, Value>, kind: &str, n: u64) {
 }
 
 /// Migrates what `src` holds; `kinds` (Pigment's kind ids) keeps only those.
-fn run(s: &mut Session, src: Source, kinds: Option<&[String]>) -> Result<Value> {
+fn run(s: &mut Session, src: Source<'_>, kinds: Option<&[String]>) -> Result<Value> {
     let wanted = |k: &str| kinds.is_none_or(|ks| ks.iter().any(|x| x == k));
     let Source { kinds: files, blobs, settings, mut skipped, notes, found } = src;
     let mut plan = Plan { notes, ..Plan::default() };

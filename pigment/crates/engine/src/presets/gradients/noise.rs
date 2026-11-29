@@ -129,8 +129,8 @@ pub fn is_own_bake(before: &Fill, after: &Fill) -> bool {
             (t0 - t1).abs() < AT && (0..3).all(|i| (a[i] - b[i]).abs() < COLOR) && (c0.alpha - c1.alpha).abs() < COLOR
         });
     let mids = (0..s0.len().saturating_sub(1)).all(|i| (mid(m0, i) - mid(m1, i)).abs() < AT);
-    let opacity = (opaque(o0) && opaque(o1))
-        || (o0.len() == o1.len() && o0.iter().zip(o1).all(|((t0, a0), (t1, a1))| (t0 - t1).abs() < AT && (a0 - a1).abs() < 1e-3));
+    let opacity =
+        (opaque(o0) && opaque(o1)) || (o0.len() == o1.len() && o0.iter().zip(o1).all(|((t0, a0), (t1, a1))| (t0 - t1).abs() < AT && (a0 - a1).abs() < 1e-3));
     colors && mids && opacity
 }
 

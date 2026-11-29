@@ -317,3 +317,47 @@ fn hostile_folders_and_bundles_never_panic() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn a_bundle_reads_only_the_side_files_its_presets_name() {
+    // Hunt P-04: every `blobs/` entry was inflated before any preset was read, so a small bundle of
+    // large side files no preset names took gigabytes. A damaged side file nothing names shows it:
+    // it used to refuse the whole bundle, and now it is never read.
+    let good = bundle();
+    let zip = photocraft_format::zip::ZipReader::new(&good).unwrap();
+    let mut z = ZipWriter::new();
+    for e in &zip.entries {
+        z.add(&e.name, &zip.read(e, 1 << 20).unwrap()).unwrap();
+    }
+    z.add("blobs/patterns/unused.png", b"UNUSED-SIDE-FILE").unwrap();
+    let mut bytes = z.finish().unwrap();
+    // Damage the unused entry's data, so its checksum fails when it is read.
+    let at = bytes.windows(16).position(|w| w == b"UNUSED-SIDE-FILE").unwrap();
+    bytes[at] = b'X';
+    let mut s = Session::new();
+    let data = photocraft_engine::paint::tile::b64_encode(&bytes);
+    let r = s.execute("edit.presets.exportImportPresets", json!({"action": "import", "kinds": ["gradients", "patterns"], "data": data})).unwrap();
+    assert_eq!((r["added"]["gradients"].as_u64(), r["added"]["patterns"].as_u64()), (Some(3), Some(1)), "{r:#}");
+    assert!(s.patterns.items.iter().any(|p| p.name == "Checks"), "the side file a pattern names is still read");
+}
+
+/// Hunt P-05: a side file that is a FIFO (or a link to /dev/zero) reported length 0, passed the
+/// size check, and its read blocked (or grew) for ever. It is skipped now.
+#[cfg(unix)]
+#[test]
+fn a_side_file_that_is_not_a_regular_file_is_skipped() {
+    let dir = std::env::temp_dir().join(format!("pigment-migrate-special-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("patterns")).unwrap();
+    let items = r#"{"format":"pigment-presets","items":[{"id":"a","name":"Pipe","data":{"blob":"p1.png"}},{"id":"b","name":"Zero","data":{"blob":"p2.png"}}]}"#;
+    std::fs::write(dir.join("patterns.json"), items).unwrap();
+    let made = std::process::Command::new("mkfifo").arg(dir.join("patterns/p1.png")).status().is_ok_and(|s| s.success());
+    std::os::unix::fs::symlink("/dev/zero", dir.join("patterns/p2.png")).unwrap();
+    let mut s = Session::new();
+    let r = migrate(&mut s, &dir);
+    let skipped = skipped(&r);
+    assert!(skipped.contains(&("patterns".into(), "Zero".into())), "{r:#}");
+    assert!(!made || skipped.contains(&("patterns".into(), "Pipe".into())), "{r:#}");
+    assert!(!s.patterns.items.iter().any(|p| p.name == "Zero" || p.name == "Pipe"));
+    let _ = std::fs::remove_dir_all(dir);
+}
