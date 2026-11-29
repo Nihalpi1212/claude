@@ -1983,6 +1983,52 @@ the found object. Hard Edge (#12855) is upstream's, measured against the referen
 | `crates/ui-egui/src/tools.rs` | the `object_selection_lasso_tests` module |
 | `crates/ui-egui/src/tools/tool_reset.rs` | `object_mode` and `object_subtract` in Object Selection's `reset!` list (Reset Tool and tool presets) |
 
+### Shapes: pattern fills and strokes; the polygon's Smooth Corners and Smooth Star Indents
+
+PORTS-B B15 (rows 32 and 33, REBASE-BR2 "B15"). Upstream's shape model and PSD already carry a pattern paint
+(`Fill::Pattern`, `vscg`/`PtFl`/`vstk`), but its shape renderer drew a pattern as transparent (the pattern pixels
+live in the document, above `photocraft-vector`) and `shape.create`/`shape.edit` took only `{"pattern":name}` without
+copying a library pattern into the document. Its polygon rounds only the outer points of a star.
+- **Rendering** (`crates/vector/src/sampled_paint.rs` and `crates/compose/src/shape_pattern.rs`, new; tests beside
+  them): `Paint::Sampled` is a colour the caller samples per pixel; `compose::shape_pattern::render_shape(doc, sh)`
+  samples each pattern paint from `doc.patterns` (`pattern::Tile::sample_area`), laid out as a Pattern Fill layer seen
+  through the same path (linked patterns start at the path's whole-pixel bounds; the document's colour mode). It gives
+  upstream's render for every shape without a pattern. A pattern the document lacks stays transparent, as before.
+- **The commands** (`crates/engine/src/cmd/vector_cmds/shape_pattern.rs`, new; tests in `shape_pattern_tests.rs`): a
+  pattern paint (fill, or the stroke's `color`/`fill`) is `{"pattern":name,"scale":%}` (upstream's, with its defaults)
+  or `{"pattern":{"id","name","scale":1..1000,"angle":-180..180,"link":bool,"phase":[x,y]}}` (strict: `BadParams`).
+  Each is resolved (the document's, then the library's, an id before a name, as Pattern Fill does) and the pattern is
+  copied into the document in the same history step. `shape.info` (`fill_json`) writes the object form, so a
+  read-modify-write keeps angle, link and phase. An upstream string naming no pattern is kept as given, as before.
+- **The polygon** (`crates/doc/src/vector.rs`, `crates/vector/src/shapes.rs`; tests in
+  `crates/vector/src/polygon_smooth_tests.rs`): `LiveShape::Polygon` gains `smooth_corners` and `smooth_indents`
+  (`serde(default)`, not written when off, so files without them load unsmoothed and files from builds without the
+  fields still open there as their saved path). The JavaScript Pigment's rule: an outer point rounds as far as its
+  edges allow with Smooth Corners (else by `corner_radius`), a star's inner point as far as its edges allow with
+  Smooth Star Indents (else sharp, as upstream); arcs that meet join into one smooth knot, as the JavaScript app drew
+  them. Without the flags the geometry is upstream's. `shape.create`/`shape.edit` take `"smoothCorners"` and
+  `"smoothIndents"` (strict booleans), kept from the shape when absent, like `cornerRadius`; scaling keeps them. With
+  Smooth Corners there is no corner-radius widget on the canvas (`shape_controls.rs`).
+- **PSD**: polygons still export as paths (upstream maps no live polygon), so a smoothed star reopens from PSD as its
+  outline; `.pigment` keeps it live. Pattern fills and strokes round-trip through both with scale, angle, link and
+  phase (`crates/io/tests/it/shape_pattern_polygon.rs`).
+- **Pigment 0.4 documents** (`crates/io/src/legacy_pigment/paint.rs`): a smoothed JavaScript polygon opens live with
+  its flags (it opened as a path with a note before); the regenerated outline matches the stored one.
+
+| Upstream file | Hook |
+|---|---|
+| `crates/doc/src/vector.rs` | `smooth_corners` and `smooth_indents` on `LiveShape::Polygon`; a serde back-compat test |
+| `crates/vector/src/lib.rs` | `pub mod sampled_paint;`, the `Paint::Sampled` variant and its arm in `Paint::at` |
+| `crates/vector/src/shapes.rs` | `round_corners_where` is a wrapper of the new per-vertex `round_corners_by`; `polygon_vertex_radius` and `join_meeting_arcs`; `live_path`'s polygon arm uses them when a smooth flag is on; the `polygon_smooth_tests` module; test literals list the new fields |
+| `crates/compose/src/lib.rs` | `pub mod shape_pattern;` |
+| `crates/engine/src/cmd/vector_cmds.rs` | `mod shape_pattern;`; the `shape.create`/`shape.edit` spec strings |
+| `crates/engine/src/cmd/vector_cmds/params.rs` | `fill_json`'s pattern arm writes the object form; `parse_fill` takes it; the polygon arm of `live_from_params` reads the smooth flags |
+| `crates/engine/src/cmd/vector_cmds/shape.rs` | `refresh_shape` renders through `compose::shape_pattern::render_shape`; `shape_create` and `shape_edit` resolve the params' patterns first; `with_shape` is a wrapper of `with_shape_patterns`, which copies them into the document in the edit; `smoothCorners`/`smoothIndents` in `shape_edit`'s geometry keys; the transform keeps the flags |
+| `crates/ui-egui/src/tools/shape_controls.rs` | no corner widget with Smooth Corners; the radius preview keeps the flags |
+| `crates/io/src/legacy_pigment/paint.rs`, `layer_kinds_tests.rs` (Pigment's) | the smooth flags mapped; the "smoothed" note and its test case gone |
+| `crates/io/src/vector_map.rs`, `crates/format/tests/it/triangle_live.rs`, `crates/vector/src/{star_outer_corner_radius,triangle_box_geometry}_tests.rs`, `crates/ui-egui/src/dialogs/shape_dialog/tests.rs` | test literals list the new fields |
+| `crates/io/tests/it/main.rs` | the `shape_pattern_polygon` module |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):

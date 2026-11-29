@@ -339,10 +339,27 @@ fn picked_gradient(paint: &Paint, base: &photocraft_doc::Fill) -> Option<photocr
     }
 }
 
+/// Pigment: does `change` give chip `i` (0 the fill, 1 the stroke) a pattern (B15)?
+fn picks_pattern(change: &fw::ShapeChange, i: usize) -> bool {
+    matches!((change, i), (fw::ShapeChange::Fill(Paint::Pattern(_)), 0) | (fw::ShapeChange::Stroke { paint: Paint::Pattern(_), .. }, 1))
+}
+
 /// The `shape.edit` patch of `change` on the layer `sh`; `None` when the change is no edit. `gradients` are the fill's
 /// and the stroke's [`ChipLibrary::gradient`](crate::shape_paint_ui::ChipLibrary::gradient), which a gradient paint
 /// is laid over.
-fn edit_of(change: &fw::ShapeChange, sh: &photocraft_doc::ShapeLayer, gradients: &[photocraft_doc::Fill; 2]) -> Option<Edit> {
+/// Pigment: a Pattern paint is laid over `patterns`, the chips'
+/// [`ChipLibrary::pattern`](crate::shape_paint_ui::ChipLibrary::pattern) (B15).
+fn edit_of(
+    change: &fw::ShapeChange,
+    sh: &photocraft_doc::ShapeLayer,
+    gradients: &[photocraft_doc::Fill; 2],
+    patterns: &[Option<photocraft_doc::Fill>; 2],
+) -> Option<Edit> {
+    let base = |i: usize| match &patterns[i] {
+        Some(p) if picks_pattern(change, i) => p.clone(),
+        _ => gradients[i].clone(),
+    };
+    let gradients = &[base(0), base(1)];
     let plain = |field, patch| Some(Edit { field, patch, recent: None, gradient: None });
     let width_now = sh.stroke.as_ref().map_or(0.0, |s| s.width);
     match change {
@@ -446,7 +463,10 @@ pub fn shape_properties(app: &mut PhotocraftApp, ui: &mut egui::Ui, id: photocra
         gradients,
         &mut app.ui.shape_gradient_state,
         current,
-    );
+    )
+    .with_patterns(crate::shape_pattern_ui::PatternChoices::of(&app.session, ui.ctx()));
+    let mut appearance = appearance;
+    library.decorate(&mut appearance);
     let output = ShapePanel::new(label(tl!("Shape properties")), &shown, &appearance, ppi)
         .sections(true, sh.live.is_some())
         .stroke_open(Bind::bound(&mut app.ui.shape_stroke_open))
@@ -456,6 +476,7 @@ pub fn shape_properties(app: &mut PhotocraftApp, ui: &mut egui::Ui, id: photocra
         .show(ui);
     let fw::ShapePanelOutput { events, pick_color, out_of_range, .. } = output;
     let paint_gradients = [library.gradient(fw::ShapePaint::Fill), library.gradient(fw::ShapePaint::Stroke)];
+    let paint_patterns = [library.pattern(fw::ShapePaint::Fill), library.pattern(fw::ShapePaint::Stroke)];
 
     let mut applied = false;
     let mut recent: Option<[f32; 3]> = None;
@@ -463,7 +484,7 @@ pub fn shape_properties(app: &mut PhotocraftApp, ui: &mut egui::Ui, id: photocra
     let prefix = |field: &str| format!("shape-{doc:?}-{}-{field}", id.0);
     for event in &events {
         let Some(change) = event.value() else { continue };
-        let Some(edit) = edit_of(change, &sh, &paint_gradients) else { continue };
+        let Some(edit) = edit_of(change, &sh, &paint_gradients, &paint_patterns) else { continue };
         let mut patch = edit.patch;
         patch["layer"] = json!(id.0);
         if let Some(key) = history_keys::coalesce(&prefix(edit.field), event) {

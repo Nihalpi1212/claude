@@ -35,6 +35,8 @@ pub mod shape_controls;
 pub(super) mod shape_gradient_ui;
 pub(super) mod shape_options;
 pub(super) mod shape_paint_ui;
+/// Pigment: the shape chips' Pattern tab and the Polygon tool's smoothing (B15).
+pub(super) mod shape_pattern_ui;
 pub mod shape_stroke_ui;
 pub mod slice_ui;
 pub mod stroke_constraint;

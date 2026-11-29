@@ -297,6 +297,7 @@ pub use tools::shape_controls;
 use tools::shape_gradient_ui;
 use tools::shape_options;
 use tools::shape_paint_ui;
+use tools::shape_pattern_ui;
 pub use tools::shape_stroke_ui;
 pub use tools::slice_ui;
 pub use tools::stroke_constraint;

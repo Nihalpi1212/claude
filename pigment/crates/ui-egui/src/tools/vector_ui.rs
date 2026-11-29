@@ -185,6 +185,10 @@ mod pen_rubber_band_tests;
 #[cfg(test)]
 mod paint_tests;
 
+// Pigment: the chips' Pattern tab and the polygon gear (B15).
+#[cfg(test)]
+mod pattern_paint_tests;
+
 #[cfg(test)]
 mod triangle_box_geometry_tests;
 #[cfg(test)]

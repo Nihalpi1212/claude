@@ -200,6 +200,8 @@ fn geometry_params(app: &PhotocraftApp, geometry: &ShapeGeometry, kind: ShapeKin
             if kind == ShapeKind::Star || *star_ratio < 1.0 {
                 p["starRatio"] = json!(star_ratio);
             }
+            // Pigment: the gear's Smooth Corners and Smooth Star Indents (B15), sent only when on.
+            crate::shape_pattern_ui::smooth_params(&mut p, o, kind == ShapeKind::Star || *star_ratio < 1.0);
             p
         }
         ShapeGeometry::Line { from, to, weight } => json!({"kind": "line", "from": [from.x, from.y], "to": [to.x, to.y], "weight": weight,

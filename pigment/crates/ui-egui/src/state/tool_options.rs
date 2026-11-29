@@ -293,6 +293,14 @@ pub struct ToolOptions {
     /// region; off, it removes the region as drawn.
     #[serde(default = "yes")]
     pub object_subtract: bool,
+    /// Pigment (B15): the Polygon and Star tools' gear › Smooth Corners: the next polygon's corners (a star's
+    /// points) rounded as far as their edges allow.
+    #[serde(default)]
+    pub polygon_smooth_corners: bool,
+    /// Pigment (B15): the Star tool's gear › Smooth Star Indents: the next star's inner points rounded as far as
+    /// their edges allow.
+    #[serde(default)]
+    pub polygon_smooth_indents: bool,
 }
 
 /// Pigment (B16): how Object Selection's drag outlines the object.
@@ -546,6 +554,8 @@ impl Default for ToolOptions {
             art_history_tolerance: 0.0,
             object_mode: ObjectMode::Rectangle, // Pigment (B16)
             object_subtract: true,              // Pigment (B16)
+            polygon_smooth_corners: false,      // Pigment (B15)
+            polygon_smooth_indents: false,      // Pigment (B15)
         }
     }
 }

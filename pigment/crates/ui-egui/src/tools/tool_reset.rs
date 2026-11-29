@@ -288,7 +288,9 @@ pub fn option_keys(tool: Tool) -> &'static [&'static str] {
                 corner_radius,
                 align_edges,
                 polygon_sides,
-                line_weight
+                line_weight,
+                polygon_smooth_corners,
+                polygon_smooth_indents
             )
         }
         Tool::MixerBrush => reset!(mixer_combination),

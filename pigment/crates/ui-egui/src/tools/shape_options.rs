@@ -102,12 +102,13 @@ fn already_shown(change: &ShapeChange, appearance: &ShapeAppearance, settings: &
 }
 
 /// The paint change a chip's paint stands for; a gradient is [`gradient_fill`] over `gradient`, the chip's
-/// [`ChipLibrary::gradient`].
-fn paint_change(paint: &craft::color_ui::ui::Paint, gradient: &Fill) -> Option<PaintChange> {
+/// [`ChipLibrary::gradient`]; Pigment: a pattern is `pattern`, the chip's [`ChipLibrary::pattern`] (B15).
+fn paint_change(paint: &craft::color_ui::ui::Paint, gradient: &Fill, pattern: Option<&Fill>) -> Option<PaintChange> {
     match paint {
         craft::color_ui::ui::Paint::None => Some(PaintChange::None),
         craft::color_ui::ui::Paint::Solid(c) => Some(PaintChange::Color(rgba(*c))),
         craft::color_ui::ui::Paint::Gradient(preview) => Some(PaintChange::Gradient(gradient_fill(preview, gradient))),
+        craft::color_ui::ui::Paint::Pattern(_) => pattern.cloned().map(PaintChange::Pattern),
         _ => None,
     }
 }
@@ -129,10 +130,10 @@ fn paint_edit(stroke: bool, change: &PaintChange, width: f32) -> Value {
     match (stroke, change) {
         (false, PaintChange::None) => json!({"fill": null}),
         (false, PaintChange::Color(c)) => json!({"fill": c}),
-        (false, PaintChange::Gradient(g)) => json!({"fill": paint_param(g)}),
+        (false, PaintChange::Gradient(g) | PaintChange::Pattern(g)) => json!({"fill": paint_param(g)}),
         (true, PaintChange::None) => json!({"stroke": null}),
         (true, PaintChange::Color(c)) => json!({"stroke": {"color": c, "width": enabled_stroke_width(width)}}),
-        (true, PaintChange::Gradient(g)) => json!({"stroke": {"color": paint_param(g), "width": enabled_stroke_width(width)}}),
+        (true, PaintChange::Gradient(g) | PaintChange::Pattern(g)) => json!({"stroke": {"color": paint_param(g), "width": enabled_stroke_width(width)}}),
     }
 }
 
@@ -204,7 +205,7 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
             locks.all || locks.pixels
         })
     });
-    let appearance = craft::draw::ui::shape::ShapeAppearance::new(paint_of(fill.as_ref()), paint_of(stroke.as_ref().map(|s| &s.paint)), f64::from(width))
+    let mut appearance = craft::draw::ui::shape::ShapeAppearance::new(paint_of(fill.as_ref()), paint_of(stroke.as_ref().map(|s| &s.paint)), f64::from(width))
         .stroke_style(StrokeStyle::from(&style))
         .locked(locked);
     let ppi = app.session.active().map_or(72.0, |st| f64::from(st.doc.resolution_dpi));
@@ -214,8 +215,11 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
     let groups = ShapeGradients::groups_of(&app.session.presets.gradients, fg, bg);
     let gradients = ShapeGradients { groups, current: &app.session.presets.gradient, recent: &mut app.ui.recent_gradients, fg, bg };
     let current = [fill.clone(), stroke.as_ref().map(|s| s.paint.clone())];
+    let patterns = crate::shape_pattern_ui::PatternChoices::of(&app.session, ui.ctx());
     let mut library =
-        ChipLibrary::new(&recent_colors, &app.session.presets.swatches, &mut app.ui.paint_folders, gradients, &mut app.ui.shape_gradient_state, current);
+        ChipLibrary::new(&recent_colors, &app.session.presets.swatches, &mut app.ui.paint_folders, gradients, &mut app.ui.shape_gradient_state, current)
+            .with_patterns(patterns);
+    library.decorate(&mut appearance);
     let out = ShapeBar::new(kind, &settings, &appearance, ppi)
         .paint(paint)
         .fallbacks(srgba(fg), srgba(bg))
@@ -224,6 +228,7 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
         .chips(|which, chip, chip_ui| decorate_chip(chip, which, &mut library, chip_ui))
         .show(ui);
     let (fill_gradient, stroke_gradient) = (library.gradient(ShapePaint::Fill), library.gradient(ShapePaint::Stroke));
+    let (fill_pattern, stroke_pattern) = (library.pattern(ShapePaint::Fill), library.pattern(ShapePaint::Stroke));
     if tool == Tool::Triangle {
         Divider::vertical().show(ui);
         // Only a shape layer has pixel edges to align: greyed in Path mode (#13370).
@@ -233,6 +238,8 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
             app.ui.tool_options.align_edges = next;
         }
     }
+    // Pigment: the Polygon and Star tools' gear, Smooth Corners and Smooth Star Indents (B15).
+    crate::shape_pattern_ui::polygon_gear(app, ui, tool, target.as_ref().map(|s| (s.layer, s.live.as_ref())));
 
     let mut recent: Option<[f32; 3]> = None;
     let mut remembered: Vec<Fill> = Vec::new();
@@ -247,14 +254,14 @@ pub(crate) fn options_bar(app: &mut PhotocraftApp, ui: &mut egui::Ui, tool: Tool
         let mut picked: Option<(bool, PaintChange)> = None;
         match change {
             ShapeChange::Fill(p) => {
-                if let Some(pc) = paint_change(p, &fill_gradient) {
+                if let Some(pc) = paint_change(p, &fill_gradient, fill_pattern.as_ref()) {
                     applied = apply_tool_paint(app, false, &pc);
                     edit = Some(paint_edit(false, &pc, width));
                     picked = Some((false, pc));
                 }
             }
             ShapeChange::Stroke { paint: p, .. } => {
-                if let Some(pc) = paint_change(p, &stroke_gradient) {
+                if let Some(pc) = paint_change(p, &stroke_gradient, stroke_pattern.as_ref()) {
                     applied = apply_tool_paint(app, true, &pc);
                     edit = Some(paint_edit(true, &pc, width));
                     picked = Some((true, pc));
@@ -357,7 +364,8 @@ pub(crate) fn set_tool_paint(app: &mut PhotocraftApp, stroke: bool, change: Pain
     let o = &mut app.ui.tool_options;
     let gradient = if stroke { &mut o.shape_stroke_gradient } else { &mut o.shape_fill_gradient };
     match &change {
-        PaintChange::Gradient(g) => *gradient = Some(g.clone()),
+        // Pigment: a pattern takes the gradient's slot (B15).
+        PaintChange::Gradient(g) | PaintChange::Pattern(g) => *gradient = Some(g.clone()),
         PaintChange::Color(_) => *gradient = None,
         PaintChange::None => {}
     }

@@ -188,7 +188,7 @@ fn c32(c: [f32; 4]) -> Color32 {
 /// A 64×64 swatch of `pattern`. Only the pixels the swatch shows are read: a pattern file can declare a padded source
 /// of any size, and reading it whole to pick 4096 of its pixels is gigabytes of floats. Tiles smaller than the swatch
 /// repeat; larger ones are shown shrunk.
-fn pattern_image(pattern: &photocraft_doc::Pattern) -> ColorImage {
+pub(crate) fn pattern_image(pattern: &photocraft_doc::Pattern) -> ColorImage {
     const S: u32 = 64;
     let (w, h) = (pattern.width.max(1), pattern.height.max(1));
     let format = pattern.surface.format();
