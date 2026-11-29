@@ -1,12 +1,16 @@
 //! Pigment (PORTS-B B2, row 7): the Character panel's Language select. Photoshop lists the
 //! languages it has hyphenation and spelling dictionaries for; the run's language picks them
 //! (hyphenation in B3, spelling in B8). A language Pigment has no dictionary for is listed with
-//! "(no dictionary)" after its name.
+//! "(no dictionary)" after its name; a spelling dictionary put in Preferences › Type ›
+//! Dictionaries Folder takes the mark away.
 //!
 //! The list is Photoshop's Character panel menu as best known (names as Photoshop writes them),
 //! not checked against a Photoshop 2026 install: correct it from one when one is at hand.
 
-use std::sync::OnceLock;
+use std::sync::Mutex;
+
+use photocraft_engine::prefs::Preferences;
+use photocraft_engine::type_spell_cmds;
 
 /// Photoshop's languages: BCP 47 tag, English name (Photoshop's words).
 pub(crate) const LANGUAGES: &[(&str, &str)] = &[
@@ -61,16 +65,24 @@ pub(crate) fn has_hyphenation(tag: &str) -> bool {
     craft::text::hyphen::Lang::for_language(tag).is_some()
 }
 
-/// Whether Pigment can check spelling in `tag`. Package B8 brings per-language spelling
-/// (craft-proof, behind an engine helper); until then English is what the checker knows.
+/// Whether Pigment can check spelling in `tag` (B8): English always, another language when its
+/// Hunspell dictionary is in Preferences › Type › Dictionaries Folder or on the system.
 pub(crate) fn has_spelling(tag: &str) -> bool {
-    tag.split(['-', '_']).next().is_some_and(|l| l.eq_ignore_ascii_case("en"))
+    type_spell_cmds::has_dictionary(tag)
 }
 
-/// The select's rows, `(tag, shown name)`: a language with neither dictionary is marked.
-pub(crate) fn rows() -> Vec<(String, String)> {
-    static HAS: OnceLock<Vec<bool>> = OnceLock::new();
-    let has = HAS.get_or_init(|| LANGUAGES.iter().map(|&(tag, _)| has_hyphenation(tag) || has_spelling(tag)).collect());
+/// The select's rows, `(tag, shown name)`: a language with neither dictionary is marked. The marks
+/// are worked out again when the dictionaries change (the folder in `prefs`, which this hands to
+/// the spelling checker first, or what it finds there).
+pub(crate) fn rows(prefs: &Preferences) -> Vec<(String, String)> {
+    static HAS: Mutex<Option<(u64, Vec<bool>)>> = Mutex::new(None);
+    type_spell_cmds::sync_dictionaries_folder(prefs);
+    let generation = type_spell_cmds::dictionaries_generation();
+    let mut cache = HAS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if cache.as_ref().is_none_or(|(g, _)| *g != generation) {
+        *cache = Some((generation, LANGUAGES.iter().map(|&(tag, _)| has_hyphenation(tag) || has_spelling(tag)).collect()));
+    }
+    let has = cache.as_ref().map(|(_, has)| has.as_slice()).unwrap_or_default();
     let suffix = tl!("(no dictionary)");
     LANGUAGES.iter().zip(has).map(|(&(tag, name), &has)| (tag.to_string(), if has { name.to_string() } else { format!("{name} {suffix}") })).collect()
 }
@@ -118,7 +130,7 @@ mod tests {
     #[test]
     fn english_has_a_dictionary_and_rows_mark_the_rest() {
         assert!(has_hyphenation("en-US") && has_spelling("en-GB"));
-        let rows = rows();
+        let rows = rows(&Preferences::default());
         assert_eq!(rows.len(), LANGUAGES.len());
         assert_eq!(rows[0], ("en-US".to_string(), "English: USA".to_string()));
         // Japanese has neither hyphenation patterns nor a spelling dictionary.

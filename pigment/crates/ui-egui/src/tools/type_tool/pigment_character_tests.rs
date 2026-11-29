@@ -291,3 +291,55 @@ fn a_text_editor_scope_chord_never_reaches_the_app() {
     testing::key(&mut app, egui::Key::K, Modifiers::COMMAND | Modifiers::SHIFT);
     assert_eq!(first_run(&app, id).caps, Caps::AllCaps);
 }
+
+// ---------------------------------------------------------------- spelling by language (B8)
+
+/// Does this build tell British from American English (craft-i18n's English dictionaries were
+/// embedded: CRAFT_I18N_DIR at build time, as CI and the brief's test runs have it)?
+fn british_spelling(app: &mut PhotocraftApp) -> bool {
+    let mut correct =
+        |lang: &str| app.session.execute("edit.checkSpelling", json!({"action": "suggest", "word": "colour", "language": lang})).unwrap()["correct"] == true;
+    correct("en-GB") && !correct("en-US")
+}
+
+#[test]
+fn check_spelling_lists_each_word_in_its_run_language() {
+    let (mut app, id) = app_with_layer("colour colour");
+    if !british_spelling(&mut app) {
+        eprintln!("skipped: built without craft-i18n's English dictionaries (CRAFT_I18N_DIR)");
+        return;
+    }
+    // The first word in American English, the second British.
+    app.run("type.setStyle", json!({"layer": id.0, "range": [0, 6], "language": "en-US"})).unwrap();
+    app.run("type.setStyle", json!({"layer": id.0, "range": [7, 13], "language": "en-GB"})).unwrap();
+    let opened = crate::panels::type_panels_ui::spelling::open_spelling(&mut app, true).unwrap();
+    let listed = opened["misspellings"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{opened}");
+    assert_eq!((listed[0]["start"].as_u64(), listed[0]["language"].as_str()), (Some(0), Some("en-US")));
+    assert_eq!(listed[0]["suggestions"][0], "color");
+}
+
+#[test]
+fn a_dictionary_in_the_dictionaries_folder_takes_the_language_mark_away() {
+    use super::languages::rows;
+    let (mut app, id) = app_with_layer("cykel cykle");
+    let danish = |rows: &[(String, String)]| rows.iter().find(|r| r.0 == "da-DK").map(|r| r.1.clone()).unwrap();
+    // No hyphenation patterns and, without a dictionary, no spelling for Danish.
+    assert_eq!(danish(&rows(app.session.prefs())), "Danish (no dictionary)");
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("da_DK.aff"), "SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyzæøå\n").unwrap();
+    std::fs::write(dir.path().join("da_DK.dic"), "1\ncykel\n").unwrap();
+    // Preferences › Type › Dictionaries Folder.
+    app.run("prefs.set", json!({"path": "type.dictionariesFolder", "value": dir.path().to_str().unwrap()})).unwrap();
+    assert_eq!(danish(&rows(app.session.prefs())), "Danish");
+    let ja = rows(app.session.prefs()).into_iter().find(|r| r.0 == "ja-JP").unwrap().1;
+    assert_eq!(ja, "Japanese (no dictionary)");
+    // A Danish run is now checked against it.
+    app.run("type.setStyle", json!({"layer": id.0, "language": "da-DK"})).unwrap();
+    let found = app.session.execute("edit.checkSpelling", json!({})).unwrap();
+    assert_eq!(found["count"], 1, "{found}");
+    assert_eq!(found["misspellings"][0]["word"], "cykle");
+    // Emptying the folder brings the mark back.
+    app.run("prefs.set", json!({"path": "type.dictionariesFolder", "value": ""})).unwrap();
+    assert_eq!(danish(&rows(app.session.prefs())), "Danish (no dictionary)");
+}
