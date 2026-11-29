@@ -422,9 +422,6 @@ fn live_of(kind: &str, p: &Map<String, Value>) -> Result<Option<LiveShape>, &'st
         "ellipse" => LiveShape::Ellipse { rect },
         "triangle" => LiveShape::Triangle { rect, corner_radius: n("radius", 0.0) },
         "polygon" => {
-            if p.get("smoothCorners").and_then(Value::as_bool) == Some(true) || p.get("smoothIndents").and_then(Value::as_bool) == Some(true) {
-                return Err("smooth");
-            }
             let star = match num(p, "starRatio") {
                 Some(r) => r,
                 None if p.get("star").and_then(Value::as_bool) == Some(true) => 100.0 - n("inset", 50.0),
@@ -435,6 +432,9 @@ fn live_of(kind: &str, p: &Map<String, Value>) -> Result<Option<LiveShape>, &'st
                 sides: n("sides", 5.0).round().clamp(3.0, 100.0) as u32,
                 star_ratio: (star / 100.0).clamp(0.01, 1.0),
                 corner_radius: n("cornerRadius", 0.0),
+                // Smooth Corners and Smooth Star Indents (B15).
+                smooth_corners: p.get("smoothCorners").and_then(Value::as_bool) == Some(true),
+                smooth_indents: p.get("smoothIndents").and_then(Value::as_bool) == Some(true),
             }
         }
         "line" => {
@@ -496,10 +496,7 @@ pub(crate) fn shape(d: &Map<String, Value>, version: u64, patterns: &mut Pattern
                 _ => "custom shape",
             };
             if why != "custom" {
-                notes.push(format!(
-                    "the {what} is {}, which Pigment's live shapes are not; it opens as a path",
-                    if why == "turned" { "turned" } else { "smoothed" }
-                ));
+                notes.push(format!("the {what} is {why}, which Pigment's live shapes are not; it opens as a path"));
             }
             None
         }

@@ -84,6 +84,8 @@ mod psd_vertical_type;
 mod raw;
 mod resolution_axes;
 mod roundtrip;
+// Pigment: shape pattern paints and smoothed polygons (B15)
+mod shape_pattern_polygon;
 mod smart_contents_identity;
 mod smart_corpus;
 mod source_images;

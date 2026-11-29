@@ -294,9 +294,10 @@ fn corner_target(layer: u64, live: &LiveShape) -> Option<CornerTarget> {
             let corners = (0..4).map(|i| CornerPoint::new(at(v[i]), at(v[(i + 3) % 4]), at(v[(i + 1) % 4]), radii[i], CornerKind::Round)).collect();
             Some(CornerTarget::new(layer, corners, true))
         }
-        LiveShape::Polygon { rect, sides, star_ratio, corner_radius } => {
+        LiveShape::Polygon { rect, sides, star_ratio, corner_radius, smooth_corners, .. } => {
             let [x, y, w, h] = normal_rect(rect)?;
-            if !(star_ratio.is_finite() && corner_radius.is_finite()) {
+            // Pigment: Smooth Corners rounds the corners as far as they go, so no radius to drag.
+            if !(star_ratio.is_finite() && corner_radius.is_finite()) || smooth_corners {
                 return None;
             }
             let sharp = shapes::polygon(x, y, w, h, sides, star_ratio);
@@ -355,9 +356,9 @@ fn rounded_path(live: &LiveShape, radii: &[f64]) -> Option<Path> {
             let at = |i: usize| radii.get(i).copied().unwrap_or(0.0);
             Some(shapes::rounded_rect(x, y, w, h, [at(0), at(1), at(2), at(3)]))
         }
-        LiveShape::Polygon { rect, sides, star_ratio, .. } => {
+        LiveShape::Polygon { rect, sides, star_ratio, smooth_corners, smooth_indents, .. } => {
             let corner_radius = radii.first().copied().unwrap_or(0.0);
-            Some(shapes::live_path(&LiveShape::Polygon { rect, sides, star_ratio, corner_radius }))
+            Some(shapes::live_path(&LiveShape::Polygon { rect, sides, star_ratio, corner_radius, smooth_corners, smooth_indents }))
         }
         LiveShape::Triangle { rect, .. } => Some(shapes::live_path(&LiveShape::Triangle { rect, corner_radius: radii.first().copied().unwrap_or(0.0) })),
         LiveShape::Ellipse { .. } | LiveShape::Line { .. } | LiveShape::ArrowLine { .. } => None,

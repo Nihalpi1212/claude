@@ -1,0 +1,179 @@
+//! Pigment (B15): pattern paints on shapes and the polygon's smooth flags, through `shape.create`,
+//! `shape.edit` and `shape.info`.
+
+use photocraft_doc::{Fill, LayerContent, LayerId, LiveShape};
+use serde_json::{Value, json};
+
+use super::super::params::{fill_json, parse_fill};
+use crate::Session;
+
+fn session(depth: u32) -> Session {
+    let mut s = Session::new();
+    s.execute("file.new", json!({"width": 120, "height": 90, "background": "white", "depth": depth})).unwrap();
+    s
+}
+
+fn shape(s: &Session, id: u64) -> photocraft_doc::ShapeLayer {
+    match &s.active().unwrap().doc.layer(LayerId(id)).unwrap().content {
+        LayerContent::Shape(sh) => sh.clone(),
+        other => panic!("{}", other.kind_name()),
+    }
+}
+
+fn steps(s: &Session) -> usize {
+    s.active().unwrap().history.past_len()
+}
+
+#[test]
+fn the_object_form_parses_and_round_trips_through_fill_json() {
+    let f = Fill::Pattern { name: "Bricks".into(), scale: 0.5, id: "abc".into(), angle: -30.0, link: false, phase: (3.0, -4.5) };
+    let v = fill_json(&f);
+    assert_eq!(v, json!({"pattern": {"id": "abc", "name": "Bricks", "scale": 50.0, "angle": -30.0, "link": false, "phase": [3.0, -4.5]}}));
+    assert_eq!(parse_fill(&v).unwrap(), Some(f));
+    // Defaults: scale 100, angle 0, linked, no phase; a name alone is enough.
+    assert_eq!(
+        parse_fill(&json!({"pattern": {"name": "Dots"}})).unwrap(),
+        Some(Fill::Pattern { name: "Dots".into(), scale: 1.0, id: String::new(), angle: 0.0, link: true, phase: (0.0, 0.0) })
+    );
+    // Upstream's string form keeps its defaults.
+    assert_eq!(
+        parse_fill(&json!({"pattern": "Dots", "scale": 25})).unwrap(),
+        Some(Fill::Pattern { name: "Dots".into(), scale: 0.25, id: String::new(), angle: 0.0, link: true, phase: (0.0, 0.0) })
+    );
+}
+
+#[test]
+fn a_library_pattern_fills_a_new_shape_and_is_copied_into_the_document_in_one_step() {
+    for depth in [8, 16, 32] {
+        let mut s = session(depth);
+        let bricks = crate::pattern_cmds::resolve(&s, "Bricks").expect("a Bricks library pattern");
+        let before = s.active().unwrap().doc.clone();
+        let n = steps(&s);
+        let fill = json!({"pattern": {"name": "Bricks", "scale": 50, "angle": 30, "link": false, "phase": [2, 3]}});
+        let r = s.execute("shape.create", json!({"kind": "ellipse", "rect": [10, 10, 100, 70], "fill": fill})).unwrap();
+        let id = r["layer"].as_u64().unwrap();
+        assert_eq!(steps(&s), n + 1, "{depth}: one history step");
+        assert_eq!(shape(&s, id).fill, Some(Fill::Pattern { name: bricks.name.clone(), scale: 0.5, id: bricks.id.clone(), angle: 30.0, link: false, phase: (2.0, 3.0) }));
+        assert!(s.active().unwrap().doc.patterns.iter().any(|p| p.id == bricks.id), "{depth}: the pattern is in the document");
+        // shape.info writes the object form back, with the resolved id.
+        assert_eq!(r["fill"]["pattern"]["id"], json!(bricks.id));
+        assert_eq!(r["fill"]["pattern"]["angle"], json!(30.0));
+        // It renders (a missing pattern would leave the shape transparent).
+        let flat = photocraft_compose::flatten(&s.active().unwrap().doc);
+        let centre = flat.px[(45 * 120 + 60) as usize];
+        assert!(centre[..3].iter().any(|c| *c < 0.95), "{depth}: the pattern shows in the ellipse: {centre:?}");
+        s.undo();
+        assert_eq!(*s.active().unwrap().doc, *before, "{depth}: undo takes the layer and the pattern away");
+        s.redo();
+        assert_eq!(shape(&s, id).fill.as_ref().map(|f| matches!(f, Fill::Pattern { .. })), Some(true));
+    }
+}
+
+#[test]
+fn a_pattern_stroke_and_a_pattern_fill_edit_keep_the_other_settings() {
+    let mut s = session(8);
+    let id = s.execute("shape.create", json!({"rect": [10, 10, 100, 70], "fill": "#ff0000", "stroke": {"width": 8}})).unwrap()["layer"].as_u64().unwrap();
+    let n = steps(&s);
+    s.execute("shape.edit", json!({"layer": id, "stroke": {"fill": {"pattern": {"name": "Bricks", "scale": 200, "angle": 45}}}})).unwrap();
+    assert_eq!(steps(&s), n + 1);
+    let st = shape(&s, id).stroke.unwrap();
+    assert!(matches!(&st.paint, Fill::Pattern { scale, angle, link: true, .. } if *scale == 2.0 && *angle == 45.0), "{:?}", st.paint);
+    assert_eq!(st.width, 8.0, "the width is kept");
+    // The stroke renders the pattern (compose's render_fill_with takes a pattern paint).
+    let flat = photocraft_compose::flatten(&s.active().unwrap().doc);
+    let edge: Vec<_> = (12..98).map(|x| flat.px[(10 * 120 + x) as usize]).collect();
+    assert!(edge.iter().any(|p| p[0] < 0.9 || p[1] > 0.1), "the stroke is no longer the red fill or white");
+    // shape.edit with the object form shape.info gave back changes nothing but what it says.
+    let info = s.execute("shape.info", json!({"layer": id})).unwrap();
+    let mut v = info["stroke"]["fill"].clone();
+    v["pattern"]["angle"] = json!(-90);
+    s.execute("shape.edit", json!({"layer": id, "stroke": {"fill": v}})).unwrap();
+    let Fill::Pattern { scale, angle, .. } = shape(&s, id).stroke.unwrap().paint else { panic!() };
+    assert_eq!((scale, angle), (2.0, -90.0));
+    // The upstream string form still fills with the pattern, now copied into the document too.
+    s.execute("shape.edit", json!({"layer": id, "fill": {"pattern": "Bricks", "scale": 75}})).unwrap();
+    assert!(matches!(shape(&s, id).fill, Some(Fill::Pattern { scale, angle, .. }) if scale == 0.75 && angle == 0.0));
+    // A string naming no pattern keeps upstream's behaviour: the name is kept as given.
+    s.execute("shape.edit", json!({"layer": id, "fill": {"pattern": "No Such Pattern"}})).unwrap();
+    assert!(matches!(shape(&s, id).fill, Some(Fill::Pattern { ref name, .. }) if name == "No Such Pattern"));
+}
+
+#[test]
+fn a_bad_pattern_paint_is_an_error_with_no_step() {
+    let mut s = session(8);
+    let id = s.execute("shape.create", json!({"rect": [10, 10, 50, 40]})).unwrap()["layer"].as_u64().unwrap();
+    let before = s.active().unwrap().doc.clone();
+    let n = steps(&s);
+    let bad: [Value; 12] = [
+        json!({"pattern": {}}),
+        json!({"pattern": {"id": "", "name": ""}}),
+        json!({"pattern": {"name": "No Such Pattern"}}),
+        json!({"pattern": {"name": 4}}),
+        json!({"pattern": {"name": "Bricks", "scale": 0}}),
+        json!({"pattern": {"name": "Bricks", "scale": 1e9}}),
+        json!({"pattern": {"name": "Bricks", "scale": "50"}}),
+        json!({"pattern": {"name": "Bricks", "angle": 400}}),
+        json!({"pattern": {"name": "Bricks", "link": "yes"}}),
+        json!({"pattern": {"name": "Bricks", "phase": [1]}}),
+        json!({"pattern": {"name": "Bricks", "phase": [1, 1e300]}}),
+        json!({"pattern": {"name": "Bricks", "phase": null}}),
+    ];
+    for v in bad {
+        assert!(s.execute("shape.edit", json!({"layer": id, "fill": v})).is_err(), "fill {v}");
+        assert!(s.execute("shape.edit", json!({"layer": id, "stroke": {"color": v}})).is_err(), "stroke {v}");
+        assert!(s.execute("shape.create", json!({"rect": [1, 1, 5, 5], "fill": v})).is_err(), "create {v}");
+        assert_eq!(*s.active().unwrap().doc, *before, "{v}");
+        assert_eq!(steps(&s), n, "{v}");
+    }
+}
+
+#[test]
+fn an_id_wins_over_a_name_and_the_documents_pattern_over_the_librarys() {
+    let mut s = session(8);
+    let lib = crate::pattern_cmds::resolve(&s, "Bricks").unwrap();
+    let id = s.execute("shape.create", json!({"rect": [10, 10, 50, 40], "fill": {"pattern": {"id": lib.id, "name": "Some Other Name"}}})).unwrap()["layer"].as_u64().unwrap();
+    assert!(matches!(shape(&s, id).fill, Some(Fill::Pattern { id: ref pid, ref name, .. }) if *pid == lib.id && *name == lib.name));
+    // Asking again does not copy it a second time.
+    s.execute("shape.edit", json!({"layer": id, "stroke": {"width": 2, "color": {"pattern": {"name": "Bricks"}}}})).unwrap();
+    assert_eq!(s.active().unwrap().doc.patterns.iter().filter(|p| p.id == lib.id).count(), 1);
+}
+
+#[test]
+fn smooth_flags_parse_regenerate_the_path_and_are_kept_by_other_edits() {
+    let mut s = session(8);
+    let r = s.execute("shape.create", json!({"kind": "star", "rect": [10, 10, 100, 70], "sides": 5, "smoothIndents": true})).unwrap();
+    let id = r["layer"].as_u64().unwrap();
+    let flags = |s: &Session| match shape(s, id).live {
+        Some(LiveShape::Polygon { smooth_corners, smooth_indents, .. }) => (smooth_corners, smooth_indents),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(flags(&s), (false, true));
+    assert_eq!(shape(&s, id).path.subpaths[0].knots.len(), 15, "five sharp points and five rounded indents");
+    // Another edit keeps them; an edit of one keeps the other.
+    s.execute("shape.edit", json!({"layer": id, "sides": 6})).unwrap();
+    assert_eq!(flags(&s), (false, true));
+    assert_eq!(shape(&s, id).path.subpaths[0].knots.len(), 18);
+    let n = steps(&s);
+    s.execute("shape.edit", json!({"layer": id, "smoothCorners": true})).unwrap();
+    assert_eq!(steps(&s), n + 1);
+    assert_eq!(flags(&s), (true, true));
+    assert_eq!(shape(&s, id).path.subpaths[0].knots.len(), 24);
+    // Scaling keeps them.
+    s.execute("shape.edit", json!({"layer": id, "transform": [0.5, 0, 0, 0.5, 0, 0]})).unwrap();
+    assert_eq!(flags(&s), (true, true));
+    // A plain polygon with Smooth Corners; shape.info reports the flags.
+    let r = s.execute("shape.create", json!({"kind": "polygon", "rect": [10, 10, 60, 60], "sides": 4, "smoothCorners": true})).unwrap();
+    assert_eq!(r["live"]["smooth_corners"], json!(true));
+    assert!(r["live"].get("smooth_indents").is_none(), "off flags are not written: {}", r["live"]);
+    // Strict booleans, with no step.
+    let before = s.active().unwrap().doc.clone();
+    let n = steps(&s);
+    for bad in [json!(1), json!("true"), json!(null), json!([])] {
+        for key in ["smoothCorners", "smoothIndents"] {
+            assert!(s.execute("shape.edit", json!({"layer": id, key: bad})).is_err(), "{key}: {bad}");
+            assert!(s.execute("shape.create", json!({"kind": "star", "rect": [1, 1, 9, 9], key: bad})).is_err(), "{key}: {bad}");
+        }
+    }
+    assert_eq!(*s.active().unwrap().doc, *before);
+    assert_eq!(steps(&s), n);
+}

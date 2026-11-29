@@ -311,6 +311,13 @@ pub enum LiveShape {
         star_ratio: f64,
         #[serde(default)]
         corner_radius: f64,
+        /// Pigment: Smooth Corners, every vertex of a polygon and a star's outer points rounded
+        /// as far as their edges allow (in place of `corner_radius`).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        smooth_corners: bool,
+        /// Pigment: Smooth Star Indents, a star's inner points rounded as far as their edges allow.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        smooth_indents: bool,
     },
     /// Isosceles triangle filling `rect`: the apex at the centre of the top edge, then the bottom
     /// right and the bottom left corner (the Triangle tool, Create Triangle). `corner_radius`
@@ -400,9 +407,25 @@ mod tests {
     fn a_polygon_saved_before_corner_radii_loads_sharp() {
         let old = r#"{"kind":"polygon","rect":[0.0,0.0,10.0,10.0],"sides":3,"star_ratio":1.0}"#;
         let back: LiveShape = serde_json::from_str(old).unwrap();
-        assert_eq!(back, LiveShape::Polygon { rect: [0.0, 0.0, 10.0, 10.0], sides: 3, star_ratio: 1.0, corner_radius: 0.0 });
-        let round = LiveShape::Polygon { rect: [0.0; 4], sides: 6, star_ratio: 1.0, corner_radius: 4.5 };
+        assert_eq!(back, LiveShape::Polygon { rect: [0.0, 0.0, 10.0, 10.0], sides: 3, star_ratio: 1.0, corner_radius: 0.0, smooth_corners: false, smooth_indents: false });
+        let round = LiveShape::Polygon { rect: [0.0; 4], sides: 6, star_ratio: 1.0, corner_radius: 4.5, smooth_corners: false, smooth_indents: false };
         assert_eq!(serde_json::from_str::<LiveShape>(&serde_json::to_string(&round).unwrap()).unwrap(), round);
+    }
+
+    #[test]
+    fn a_polygon_saved_before_smoothing_loads_unsmoothed_and_smooth_flags_round_trip() {
+        // Pigment: the smooth flags are new; a polygon written without them (and one written now
+        // with them off) has no such keys and loads with both off.
+        let old = r#"{"kind":"polygon","rect":[0.0,0.0,10.0,10.0],"sides":5,"star_ratio":0.5,"corner_radius":2.0}"#;
+        let back: LiveShape = serde_json::from_str(old).unwrap();
+        assert_eq!(back, LiveShape::Polygon { rect: [0.0, 0.0, 10.0, 10.0], sides: 5, star_ratio: 0.5, corner_radius: 2.0, smooth_corners: false, smooth_indents: false });
+        let plain = serde_json::to_string(&back).unwrap();
+        assert!(!plain.contains("smooth"), "{plain}");
+        for (smooth_corners, smooth_indents) in [(true, false), (false, true), (true, true)] {
+            let s = LiveShape::Polygon { rect: [1.0, 2.0, 30.0, 40.0], sides: 7, star_ratio: 0.4, corner_radius: 0.0, smooth_corners, smooth_indents };
+            let j = serde_json::to_string(&s).unwrap();
+            assert_eq!(serde_json::from_str::<LiveShape>(&j).unwrap(), s, "{j}");
+        }
     }
 
     #[test]
