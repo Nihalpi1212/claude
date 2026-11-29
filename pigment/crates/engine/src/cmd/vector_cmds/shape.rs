@@ -87,7 +87,8 @@ fn live_kind(l: &LiveShape) -> &'static str {
 
 /// Re-renders a shape layer's cache for `doc` (canvas-clipped, document pixel format).
 pub fn refresh_shape(doc: &Document, sh: &mut ShapeLayer) {
-    sh.cache = Some(vector::render_shape(sh, doc.pixel_format(), doc.bounds()));
+    // Pigment: pattern fills and strokes draw from the document's patterns (B15).
+    sh.cache = Some(photocraft_compose::shape_pattern::render_shape(doc, sh));
 }
 
 /// A staged stroke edit rendered with the same validation and cache refresh as `shape.edit`.
@@ -232,8 +233,8 @@ pub fn transform_shape(sh: &mut ShapeLayer, a: &Affine) {
                     LiveShape::Rect { rect: r(rect), radii: radii.map(|v| v * k) }
                 }
                 LiveShape::Ellipse { rect } => LiveShape::Ellipse { rect: r(rect) },
-                LiveShape::Polygon { rect, sides, star_ratio, corner_radius } => {
-                    LiveShape::Polygon { rect: r(rect), sides, star_ratio, corner_radius: corner_radius * m0.min(m3) }
+                LiveShape::Polygon { rect, sides, star_ratio, corner_radius, smooth_corners, smooth_indents } => {
+                    LiveShape::Polygon { rect: r(rect), sides, star_ratio, corner_radius: corner_radius * m0.min(m3), smooth_corners, smooth_indents }
                 }
                 LiveShape::Triangle { rect, corner_radius } => LiveShape::Triangle { rect: r(rect), corner_radius: corner_radius * m0.min(m3) },
                 LiveShape::ArrowLine { from, to, weight, start, end, width, length, concavity } => {
@@ -398,6 +399,17 @@ pub(super) fn shape_info(s: &Session, id: LayerId) -> Result<Value> {
 }
 
 pub(crate) fn with_shape<R>(s: &mut Session, id: LayerId, label: &str, f: impl FnOnce(&mut ShapeLayer, &mut Layer) -> Result<R>) -> Result<R> {
+    with_shape_patterns(s, id, label, &[], f)
+}
+
+/// [`with_shape`], copying `pats` into the document in the same step (Pigment: pattern paints).
+fn with_shape_patterns<R>(
+    s: &mut Session,
+    id: LayerId,
+    label: &str,
+    pats: &[photocraft_doc::Pattern],
+    f: impl FnOnce(&mut ShapeLayer, &mut Layer) -> Result<R>,
+) -> Result<R> {
     if let Some(st) = s.active() {
         let locks = st.doc.effective_locks(id);
         if locks.all || locks.pixels {
@@ -405,6 +417,7 @@ pub(crate) fn with_shape<R>(s: &mut Session, id: LayerId, label: &str, f: impl F
         }
     }
     s.edit(label, |doc, _| {
+        super::shape_pattern::embed(doc, pats);
         let snapshot = doc.clone();
         let l = doc.layer_mut(id).ok_or(EngineError::NoLayer(id))?;
         if !matches!(l.content, LayerContent::Shape(_)) {
@@ -440,6 +453,8 @@ fn default_name(kind: &str) -> &'static str {
 /// Shape label.
 pub(super) fn shape_create(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "shape.create";
+    let (p, pats) = super::shape_pattern::resolve(s, CMD, p)?;
+    let p: &Value = &p;
     let label = super::paths::pen_history_name(p, CMD, "New Shape Layer")?;
     let kind = p.get("kind").and_then(Value::as_str).unwrap_or("rect");
     let (path, live) = if kind == "path" {
@@ -473,6 +488,7 @@ pub(super) fn shape_create(s: &mut Session, p: &Value) -> Result<Value> {
     let name = p.get("name").and_then(Value::as_str).map(str::to_string);
     let mut sh = ShapeLayer { path, fill, stroke, live, ..Default::default() };
     let id = s.edit(label, |doc, active| {
+        super::shape_pattern::embed(doc, &pats);
         refresh_shape(doc, &mut sh);
         let name = name.unwrap_or_else(|| doc.next_layer_name(default_name(kind)));
         let id = crate::layer_place::insert_new(doc, *active, Layer::new(name, LayerContent::Shape(sh)), crate::layer_place::Place::AutoEditable);
@@ -577,11 +593,13 @@ fn edit_history_name(s: &Session, id: LayerId, p: &Value) -> &'static str {
 pub(super) fn shape_edit(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "shape.edit";
     let id = layer_id(s, p)?;
+    let (p, pats) = super::shape_pattern::resolve(s, CMD, p)?;
+    let p: &Value = &p;
     let fg = s.tools.foreground;
     let fgc = Color::rgba(fg[0], fg[1], fg[2], fg[3]);
     let name = p.get("name").and_then(Value::as_str).map(str::to_string);
     let label = edit_history_name(s, id, p);
-    with_shape(s, id, label, |sh, layer| {
+    with_shape_patterns(s, id, label, &pats, |sh, layer| {
         if let Some(v) = p.get("path") {
             sh.path = parse_path(v).map_err(|e| bad(CMD, e))?;
             sh.live = None;
@@ -595,6 +613,9 @@ pub(super) fn shape_edit(s: &mut Session, p: &Value) -> Result<Value> {
             "sides",
             "starRatio",
             "cornerRadius",
+            // Pigment: Smooth Corners and Smooth Star Indents.
+            "smoothCorners",
+            "smoothIndents",
             "from",
             "to",
             "weight",

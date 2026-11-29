@@ -147,7 +147,8 @@ pub(super) fn fill_json(f: &Fill) -> Value {
             "stops": stops.iter().map(|(t, c)| json!([t, hex(c)])).collect::<Vec<_>>(),
             "angle": angle, "scale": scale * 100.0, "style": format!("{style:?}").to_ascii_lowercase(), "reverse": reverse,
             "opacityStops": opacity_stops, "midpoints": midpoints, "offset": [offset.0, offset.1], "dither": dither, "align": align } }),
-        Fill::Pattern { name, scale, .. } => json!({ "pattern": name, "scale": scale * 100.0 }),
+        // Pigment: the object form, so a read-modify-write keeps the angle, link and phase.
+        Fill::Pattern { name, scale, id, angle, link, phase } => super::shape_pattern::object_json(name, id, *scale, *angle, *link, *phase),
     }
 }
 
@@ -156,7 +157,8 @@ pub(super) fn fill_json(f: &Fill) -> Value {
 const MAX_GRADIENT_STOPS: usize = 1024;
 
 /// `"#rrggbb"` / `[r,g,b,a]` / `{"gradient":{"stops":[[t,"#hex"|[r,g,b,a]],…],"angle","scale","style","reverse",
-/// "opacityStops":[[t,0..1],…],"midpoints":[0..1,…],"offset":[x,y],"dither","align"}}` / `{"pattern":name,"scale"}`.
+/// "opacityStops":[[t,0..1],…],"midpoints":[0..1,…],"offset":[x,y],"dither","align"}}` / `{"pattern":name,"scale"}` /
+/// `{"pattern":{"id","name","scale","angle","link","phase"}}` (Pigment).
 /// `null` → `Ok(None)` (no fill).
 pub(super) fn parse_fill(v: &Value) -> std::result::Result<Option<Fill>, String> {
     if v.is_null() {
@@ -212,6 +214,11 @@ pub(super) fn parse_fill(v: &Value) -> std::result::Result<Option<Fill>, String>
             }
         }
         return Ok(Some(fill));
+    }
+    // Pigment: `{"pattern":{"id","name","scale","angle","link","phase"}}`.
+    if let Some(o) = v.get("pattern").and_then(Value::as_object) {
+        let (id, name, scale, angle, link, phase) = super::shape_pattern::parse_object(o)?;
+        return Ok(Some(Fill::Pattern { name, scale, id, angle, link, phase }));
     }
     if let Some(name) = v.get("pattern").and_then(Value::as_str) {
         return Ok(Some(Fill::Pattern {
@@ -353,6 +360,8 @@ pub(super) fn live_from_params(cmd: &str, kind: &str, p: &Value, prev: Option<&L
                 Some(LiveShape::Polygon { sides, star_ratio, corner_radius, .. }) => (*sides, *star_ratio, *corner_radius),
                 _ => (5, if kind == "star" { 0.5 } else { 1.0 }, 0.0),
             };
+            // Pigment: Smooth Corners and Smooth Star Indents, kept from `prev` like the radius.
+            let (smooth_corners, smooth_indents) = super::shape_pattern::smooth_flags(cmd, p, prev)?;
             let corner_radius = f64p(p, "cornerRadius").map_or(pc, |v| if v.is_finite() { v.clamp(0.0, 1.0e6) } else { pc });
             let sides = f64p(p, "sides").map_or(ps, |v| v.round().clamp(3.0, 100.0) as u32);
             let ratio = f64p(p, "starRatio").map_or(if kind == "star" && pr >= 1.0 { 0.5 } else { pr }, |v| v.clamp(0.01, 1.0));
@@ -361,6 +370,8 @@ pub(super) fn live_from_params(cmd: &str, kind: &str, p: &Value, prev: Option<&L
                 sides,
                 star_ratio: if kind == "polygon" && f64p(p, "starRatio").is_none() { 1.0 } else { ratio },
                 corner_radius,
+                smooth_corners,
+                smooth_indents,
             }
         }
         "line" => {

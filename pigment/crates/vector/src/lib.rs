@@ -25,6 +25,8 @@ pub mod feather;
 pub mod flatten;
 pub mod map;
 pub mod raster;
+/// Pigment: paints sampled by a caller (a shape's pattern fill or stroke).
+pub mod sampled_paint;
 pub mod shapes;
 pub mod stroke;
 pub mod trace;
@@ -273,6 +275,9 @@ pub enum Paint {
         /// does not align with the layer.
         frame: (f64, f64, f64, f64),
     },
+    /// Pigment: a colour the caller samples at each pixel centre (a pattern, which needs the
+    /// document's pattern table: see [`sampled_paint`]).
+    Sampled(sampled_paint::SampledPaint),
 }
 
 impl Paint {
@@ -319,6 +324,7 @@ impl Paint {
         match self {
             Paint::None => [0.0; 4],
             Paint::Solid(c) => *c,
+            Paint::Sampled(f) => f.at(x, y),
             Paint::Gradient { stops, midpoints, opacity_stops, style, layout, reverse, dither: dith, frame } => {
                 let t = gradient_t(*style, layout.0, layout.1, *reverse, layout.2, *frame, x, y);
                 let mut c = sample_stops(stops, midpoints, opacity_stops, t);

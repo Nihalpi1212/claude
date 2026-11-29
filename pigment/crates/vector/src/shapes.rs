@@ -132,6 +132,68 @@ pub fn polygon_rounds_vertex(star_ratio: f64, i: usize) -> bool {
     !is_star(star_ratio) || i.is_multiple_of(2)
 }
 
+/// Pigment: the radius vertex `i` of [`polygon`] takes with Smooth Corners and Smooth Star
+/// Indents (the JavaScript Pigment's rule): an outer point (every vertex of a plain polygon)
+/// rounds as far as its edges allow with `smooth_corners`, else by `corner_radius`; a star's inner
+/// point rounds as far as its edges allow with `smooth_indents`, else stays sharp.
+pub fn polygon_vertex_radius(star_ratio: f64, i: usize, corner_radius: f64, smooth_corners: bool, smooth_indents: bool) -> f64 {
+    match (polygon_rounds_vertex(star_ratio, i), smooth_corners, smooth_indents) {
+        (true, true, _) | (false, _, true) => f64::INFINITY,
+        (true, false, _) => corner_radius,
+        (false, _, false) => 0.0,
+    }
+}
+
+/// Pigment: `path` with each pair of neighbouring arcs that meet at one point (two vertices
+/// rounded as far as their shared edge allows) joined into one smooth knot there, as the
+/// JavaScript Pigment drew Smooth Corners and Smooth Star Indents.
+fn join_meeting_arcs(path: Path) -> Path {
+    let same = |a: Point, b: Point| (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9;
+    let subpaths = path
+        .subpaths
+        .into_iter()
+        .map(|sp| {
+            if !sp.closed || sp.knots.len() < 2 {
+                return sp;
+            }
+            let mut knots: Vec<Knot> = Vec::with_capacity(sp.knots.len());
+            for k in sp.knots {
+                match knots.last_mut() {
+                    // An arc's end (no handle out) meeting the next arc's start (no handle in).
+                    Some(last)
+                        if same(last.anchor, k.anchor)
+                            && same(last.out_ctrl, last.anchor)
+                            && same(k.in_ctrl, k.anchor)
+                            && !same(last.in_ctrl, last.anchor)
+                            && !same(k.out_ctrl, k.anchor) =>
+                    {
+                        last.out_ctrl = k.out_ctrl;
+                        last.smooth = true;
+                    }
+                    _ => knots.push(k),
+                }
+            }
+            // The last arc's end meeting the first arc's start.
+            if knots.len() > 2
+                && let (Some(&last), Some(first)) = (knots.last(), knots.first())
+                && same(last.anchor, first.anchor)
+                && same(last.out_ctrl, last.anchor)
+                && same(first.in_ctrl, first.anchor)
+                && !same(last.in_ctrl, last.anchor)
+                && !same(first.out_ctrl, first.anchor)
+            {
+                knots.pop();
+                if let Some(first) = knots.first_mut() {
+                    first.in_ctrl = last.in_ctrl;
+                    first.smooth = true;
+                }
+            }
+            Subpath { knots, ..sp }
+        })
+        .collect();
+    Path { subpaths, ..path }
+}
+
 /// A rounded vertex: see [`fillet`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fillet {
@@ -198,6 +260,13 @@ pub fn round_corners_where(path: Path, r: f64, rounds: impl Fn(usize) -> bool) -
     if r.is_nan() || r <= 0.0 {
         return path;
     }
+    round_corners_by(path, |i| if rounds(i) { r } else { 0.0 })
+}
+
+/// Pigment: [`round_corners`] with a radius per vertex (by its index in the subpath): `radius_of`
+/// gives each one's, and `0` keeps it a sharp corner. An infinite radius rounds a vertex as far
+/// as its edges allow (Smooth Corners, Smooth Star Indents), as [`fillet`] caps it.
+pub fn round_corners_by(path: Path, radius_of: impl Fn(usize) -> f64) -> Path {
     let subpaths = path
         .subpaths
         .into_iter()
@@ -210,7 +279,7 @@ pub fn round_corners_where(path: Path, r: f64, rounds: impl Fn(usize) -> bool) -
             let mut knots = Vec::with_capacity(n * 2);
             for i in 0..n {
                 let (prev, v, next) = (pt(i + n - 1), pt(i), pt(i + 1));
-                let Some(f) = rounds(i).then(|| fillet(prev, v, next, r)).flatten() else {
+                let Some(f) = fillet(prev, v, next, radius_of(i)) else {
                     knots.push(Knot::corner(v[0], v[1]));
                     continue;
                 };
@@ -315,8 +384,12 @@ pub fn live_path(s: &LiveShape) -> Path {
     match s {
         LiveShape::Rect { rect: [x, y, w, h], radii } => rounded_rect(*x, *y, *w, *h, *radii),
         LiveShape::Ellipse { rect: [x, y, w, h] } => ellipse(*x, *y, *w, *h),
-        LiveShape::Polygon { rect: [x, y, w, h], sides, star_ratio, corner_radius } => {
-            round_corners_where(polygon(*x, *y, *w, *h, *sides, *star_ratio), *corner_radius, |i| polygon_rounds_vertex(*star_ratio, i))
+        LiveShape::Polygon { rect: [x, y, w, h], sides, star_ratio, corner_radius, smooth_corners, smooth_indents } => {
+            let sharp = polygon(*x, *y, *w, *h, *sides, *star_ratio);
+            if !smooth_corners && !smooth_indents {
+                return round_corners_where(sharp, *corner_radius, |i| polygon_rounds_vertex(*star_ratio, i));
+            }
+            join_meeting_arcs(round_corners_by(sharp, |i| polygon_vertex_radius(*star_ratio, i, *corner_radius, *smooth_corners, *smooth_indents)))
         }
         LiveShape::Triangle { rect: [x, y, w, h], corner_radius } => round_corners(triangle(*x, *y, *w, *h), *corner_radius),
         LiveShape::Line { from, to, weight } => line((from[0], from[1]), (to[0], to[1]), *weight),
@@ -406,7 +479,14 @@ mod tests {
 
     #[test]
     fn a_star_rounds_its_outer_vertices_only() {
-        let p = live_path(&LiveShape::Polygon { rect: [0.0, 0.0, 200.0, 200.0], sides: 5, star_ratio: 0.5, corner_radius: 6.0 });
+        let p = live_path(&LiveShape::Polygon {
+            rect: [0.0, 0.0, 200.0, 200.0],
+            sides: 5,
+            star_ratio: 0.5,
+            corner_radius: 6.0,
+            smooth_corners: false,
+            smooth_indents: false,
+        });
         assert_eq!(p.subpaths[0].knots.len(), 15);
     }
 
@@ -447,6 +527,10 @@ mod tests {
 #[cfg(test)]
 #[path = "star_outer_corner_radius_tests.rs"]
 mod star_outer_corner_radius_tests;
+
+#[cfg(test)]
+#[path = "polygon_smooth_tests.rs"]
+mod polygon_smooth_tests;
 
 #[cfg(test)]
 #[path = "triangle_box_geometry_tests.rs"]
