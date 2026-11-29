@@ -41,7 +41,7 @@ use craft::text::hyphen::{Lang, Limits, hyphen_points_in};
 use craft::text::linebreak::{self, INFINITE_PENALTY, Item, Kind as ItemKind, Params, Rag};
 use craft::text::segment;
 use parley::{BreakReason, FontData, Layout, StyleProperty};
-use photocraft_doc::text::{Composer, Justification, ParagraphStyle, TextAlign};
+use photocraft_doc::text::{Composer, Hyphenation, Justification, ParagraphStyle, TextAlign};
 
 use super::justify::LineSet;
 use super::shaping::Para;
@@ -126,19 +126,31 @@ pub(super) struct Setting {
     pub(super) hanging: bool,
 }
 
+/// A Justification triple (%) as fractions, kept inside its dialog range and in order (minimum ≤
+/// desired ≤ maximum): a document can hold any numbers (a hand-edited or damaged file), which the
+/// commands and the PSD reader would refuse.
+pub(super) fn fractions(v: [f32; 3], default: [f32; 3], range: std::ops::RangeInclusive<f32>) -> [f64; 3] {
+    let mut out = [0.0f32; 3];
+    for ((o, x), d) in out.iter_mut().zip(v).zip(default) {
+        *o = if x.is_finite() { x.clamp(*range.start(), *range.end()) } else { d };
+    }
+    let [a, b, c] = out;
+    [a.min(b), b, c.max(b)].map(|x| f64::from(x) / 100.0)
+}
+
 impl Setting {
     pub(super) fn of(ps: &ParagraphStyle, k: f32, space: f64) -> Self {
-        let pc = |v: [f32; 3]| v.map(|x| if x.is_finite() { f64::from(x) / 100.0 } else { 0.0 });
+        let d = Justification::default();
         let justified = !matches!(ps.align, TextAlign::Left | TextAlign::Center | TextAlign::Right);
         Self {
             every_line: ps.composer == Composer::EveryLine,
             justified,
             hyphen_limit: usize::from(ps.hyphenation.hyphen_limit),
-            zone: f64::from((ps.hyphenation.zone_pt * k).max(0.0)),
-            word: pc(ps.justification.word),
+            zone: f64::from(ps.hyphenation.zone_pt.clamp(*Hyphenation::ZONE_PT.start(), *Hyphenation::ZONE_PT.end()) * k).max(0.0),
+            word: fractions(ps.justification.word, d.word, Justification::WORD),
             shrink: justified,
-            letter: pc(ps.justification.letter),
-            glyph: pc(ps.justification.glyph).map(|g| g.max(0.01)),
+            letter: fractions(ps.justification.letter, d.letter, Justification::LETTER),
+            glyph: fractions(ps.justification.glyph, d.glyph, Justification::GLYPH),
             space: space.max(0.0),
             hanging: ps.hanging_punctuation,
         }
