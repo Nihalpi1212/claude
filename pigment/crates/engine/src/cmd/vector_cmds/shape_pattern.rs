@@ -27,7 +27,10 @@ fn object_form(v: &Value) -> Option<&Map<String, Value>> {
 }
 
 /// Checks the object form's fields and returns `(id, name, scale 0..1, angle, link, phase)`.
-pub(super) fn parse_object(o: &Map<String, Value>) -> std::result::Result<(String, String, f32, f32, bool, (f32, f32)), String> {
+/// A pattern paint's `(id, name, scale 0..1, angle, link, phase)`.
+pub(super) type PatternParts = (String, String, f32, f32, bool, (f32, f32));
+
+pub(super) fn parse_object(o: &Map<String, Value>) -> std::result::Result<PatternParts, String> {
     let text = |k: &str| match o.get(k) {
         None => Ok(String::new()),
         Some(Value::String(s)) => Ok(s.clone()),

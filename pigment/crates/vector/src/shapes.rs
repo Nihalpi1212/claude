@@ -144,6 +144,56 @@ pub fn polygon_vertex_radius(star_ratio: f64, i: usize, corner_radius: f64, smoo
     }
 }
 
+/// Pigment: `path` with each pair of neighbouring arcs that meet at one point (two vertices
+/// rounded as far as their shared edge allows) joined into one smooth knot there, as the
+/// JavaScript Pigment drew Smooth Corners and Smooth Star Indents.
+fn join_meeting_arcs(path: Path) -> Path {
+    let same = |a: Point, b: Point| (a.x - b.x).abs() < 1e-9 && (a.y - b.y).abs() < 1e-9;
+    let subpaths = path
+        .subpaths
+        .into_iter()
+        .map(|sp| {
+            if !sp.closed || sp.knots.len() < 2 {
+                return sp;
+            }
+            let mut knots: Vec<Knot> = Vec::with_capacity(sp.knots.len());
+            for k in sp.knots {
+                match knots.last_mut() {
+                    // An arc's end (no handle out) meeting the next arc's start (no handle in).
+                    Some(last)
+                        if same(last.anchor, k.anchor)
+                            && same(last.out_ctrl, last.anchor)
+                            && same(k.in_ctrl, k.anchor)
+                            && !same(last.in_ctrl, last.anchor)
+                            && !same(k.out_ctrl, k.anchor) =>
+                    {
+                        last.out_ctrl = k.out_ctrl;
+                        last.smooth = true;
+                    }
+                    _ => knots.push(k),
+                }
+            }
+            // The last arc's end meeting the first arc's start.
+            if knots.len() > 2
+                && let (Some(&last), Some(first)) = (knots.last(), knots.first())
+                && same(last.anchor, first.anchor)
+                && same(last.out_ctrl, last.anchor)
+                && same(first.in_ctrl, first.anchor)
+                && !same(last.in_ctrl, last.anchor)
+                && !same(first.out_ctrl, first.anchor)
+            {
+                knots.pop();
+                if let Some(first) = knots.first_mut() {
+                    first.in_ctrl = last.in_ctrl;
+                    first.smooth = true;
+                }
+            }
+            Subpath { knots, ..sp }
+        })
+        .collect();
+    Path { subpaths, ..path }
+}
+
 /// A rounded vertex: see [`fillet`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Fillet {
@@ -339,7 +389,7 @@ pub fn live_path(s: &LiveShape) -> Path {
             if !smooth_corners && !smooth_indents {
                 return round_corners_where(sharp, *corner_radius, |i| polygon_rounds_vertex(*star_ratio, i));
             }
-            round_corners_by(sharp, |i| polygon_vertex_radius(*star_ratio, i, *corner_radius, *smooth_corners, *smooth_indents))
+            join_meeting_arcs(round_corners_by(sharp, |i| polygon_vertex_radius(*star_ratio, i, *corner_radius, *smooth_corners, *smooth_indents)))
         }
         LiveShape::Triangle { rect: [x, y, w, h], corner_radius } => round_corners(triangle(*x, *y, *w, *h), *corner_radius),
         LiveShape::Line { from, to, weight } => line((from[0], from[1]), (to[0], to[1]), *weight),
@@ -429,7 +479,14 @@ mod tests {
 
     #[test]
     fn a_star_rounds_its_outer_vertices_only() {
-        let p = live_path(&LiveShape::Polygon { rect: [0.0, 0.0, 200.0, 200.0], sides: 5, star_ratio: 0.5, corner_radius: 6.0, smooth_corners: false, smooth_indents: false });
+        let p = live_path(&LiveShape::Polygon {
+            rect: [0.0, 0.0, 200.0, 200.0],
+            sides: 5,
+            star_ratio: 0.5,
+            corner_radius: 6.0,
+            smooth_corners: false,
+            smooth_indents: false,
+        });
         assert_eq!(p.subpaths[0].knots.len(), 15);
     }
 

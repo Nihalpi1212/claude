@@ -34,9 +34,9 @@ pub mod native_lab;
 pub mod pattern;
 pub mod proxy;
 pub mod psblend;
-pub mod shape_split;
 /// Pigment: shape layers' pattern fills and strokes (B15).
 pub mod shape_pattern;
+pub mod shape_split;
 pub mod smart_mix;
 mod uniform;
 pub mod viewport;

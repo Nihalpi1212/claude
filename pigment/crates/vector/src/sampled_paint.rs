@@ -89,11 +89,15 @@ mod tests {
         assert_eq!(pixel(&s, 11, 10), [0.0, 1.0, 0.0, 1.0]);
         assert_eq!(pixel(&s, 1, 1)[3], 0.0, "outside the path");
         // Without a sampled paint it is upstream's render.
-        assert_eq!(render_shape_with(&sh, PixelFormat::RGBA8, clip, |_| None).read_region(clip), crate::render_shape(&sh, PixelFormat::RGBA8, clip).read_region(clip));
+        assert_eq!(
+            render_shape_with(&sh, PixelFormat::RGBA8, clip, |_| None).read_region(clip),
+            crate::render_shape(&sh, PixelFormat::RGBA8, clip).read_region(clip)
+        );
         // The stroke alone.
         sh.stroke = Some(ShapeStroke { width: 4.0, ..Default::default() });
         // The default stroke is black, the fill red: replace only the black.
-        let s = render_shape_with(&sh, PixelFormat::RGBA8, clip, |f| matches!(f, Fill::Solid(c) if c.to_rgb()[0] < 0.5).then(|| Paint::Sampled(stripes.clone())));
+        let s =
+            render_shape_with(&sh, PixelFormat::RGBA8, clip, |f| matches!(f, Fill::Solid(c) if c.to_rgb()[0] < 0.5).then(|| Paint::Sampled(stripes.clone())));
         assert_eq!(pixel(&s, 16, 16), [1.0, 0.0, 0.0, 1.0], "the red fill stays");
         assert!(pixel(&s, 4, 16)[2] > 0.9 || pixel(&s, 4, 16)[1] > 0.9, "the stroke is striped: {:?}", pixel(&s, 4, 16));
     }

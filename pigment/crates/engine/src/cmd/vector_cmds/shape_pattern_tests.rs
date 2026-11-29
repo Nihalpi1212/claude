@@ -53,7 +53,10 @@ fn a_library_pattern_fills_a_new_shape_and_is_copied_into_the_document_in_one_st
         let r = s.execute("shape.create", json!({"kind": "ellipse", "rect": [10, 10, 100, 70], "fill": fill})).unwrap();
         let id = r["layer"].as_u64().unwrap();
         assert_eq!(steps(&s), n + 1, "{depth}: one history step");
-        assert_eq!(shape(&s, id).fill, Some(Fill::Pattern { name: bricks.name.clone(), scale: 0.5, id: bricks.id.clone(), angle: 30.0, link: false, phase: (2.0, 3.0) }));
+        assert_eq!(
+            shape(&s, id).fill,
+            Some(Fill::Pattern { name: bricks.name.clone(), scale: 0.5, id: bricks.id.clone(), angle: 30.0, link: false, phase: (2.0, 3.0) })
+        );
         assert!(s.active().unwrap().doc.patterns.iter().any(|p| p.id == bricks.id), "{depth}: the pattern is in the document");
         // shape.info writes the object form back, with the resolved id.
         assert_eq!(r["fill"]["pattern"]["id"], json!(bricks.id));
@@ -131,7 +134,9 @@ fn a_bad_pattern_paint_is_an_error_with_no_step() {
 fn an_id_wins_over_a_name_and_the_documents_pattern_over_the_librarys() {
     let mut s = session(8);
     let lib = crate::pattern_cmds::resolve(&s, "Bricks").unwrap();
-    let id = s.execute("shape.create", json!({"rect": [10, 10, 50, 40], "fill": {"pattern": {"id": lib.id, "name": "Some Other Name"}}})).unwrap()["layer"].as_u64().unwrap();
+    let id = s.execute("shape.create", json!({"rect": [10, 10, 50, 40], "fill": {"pattern": {"id": lib.id, "name": "Some Other Name"}}})).unwrap()["layer"]
+        .as_u64()
+        .unwrap();
     assert!(matches!(shape(&s, id).fill, Some(Fill::Pattern { id: ref pid, ref name, .. }) if *pid == lib.id && *name == lib.name));
     // Asking again does not copy it a second time.
     s.execute("shape.edit", json!({"layer": id, "stroke": {"width": 2, "color": {"pattern": {"name": "Bricks"}}}})).unwrap();
@@ -141,7 +146,7 @@ fn an_id_wins_over_a_name_and_the_documents_pattern_over_the_librarys() {
 #[test]
 fn smooth_flags_parse_regenerate_the_path_and_are_kept_by_other_edits() {
     let mut s = session(8);
-    let r = s.execute("shape.create", json!({"kind": "star", "rect": [10, 10, 100, 70], "sides": 5, "smoothIndents": true})).unwrap();
+    let r = s.execute("shape.create", json!({"kind": "star", "rect": [10, 10, 70, 70], "sides": 5, "smoothIndents": true})).unwrap();
     let id = r["layer"].as_u64().unwrap();
     let flags = |s: &Session| match shape(s, id).live {
         Some(LiveShape::Polygon { smooth_corners, smooth_indents, .. }) => (smooth_corners, smooth_indents),
@@ -157,7 +162,8 @@ fn smooth_flags_parse_regenerate_the_path_and_are_kept_by_other_edits() {
     s.execute("shape.edit", json!({"layer": id, "smoothCorners": true})).unwrap();
     assert_eq!(steps(&s), n + 1);
     assert_eq!(flags(&s), (true, true));
-    assert_eq!(shape(&s, id).path.subpaths[0].knots.len(), 24);
+    // In a square box every arc meets the next one: one smooth knot per edge.
+    assert_eq!(shape(&s, id).path.subpaths[0].knots.len(), 12);
     // Scaling keeps them.
     s.execute("shape.edit", json!({"layer": id, "transform": [0.5, 0, 0, 0.5, 0, 0]})).unwrap();
     assert_eq!(flags(&s), (true, true));

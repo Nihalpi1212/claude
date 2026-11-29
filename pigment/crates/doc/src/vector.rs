@@ -407,7 +407,10 @@ mod tests {
     fn a_polygon_saved_before_corner_radii_loads_sharp() {
         let old = r#"{"kind":"polygon","rect":[0.0,0.0,10.0,10.0],"sides":3,"star_ratio":1.0}"#;
         let back: LiveShape = serde_json::from_str(old).unwrap();
-        assert_eq!(back, LiveShape::Polygon { rect: [0.0, 0.0, 10.0, 10.0], sides: 3, star_ratio: 1.0, corner_radius: 0.0, smooth_corners: false, smooth_indents: false });
+        assert_eq!(
+            back,
+            LiveShape::Polygon { rect: [0.0, 0.0, 10.0, 10.0], sides: 3, star_ratio: 1.0, corner_radius: 0.0, smooth_corners: false, smooth_indents: false }
+        );
         let round = LiveShape::Polygon { rect: [0.0; 4], sides: 6, star_ratio: 1.0, corner_radius: 4.5, smooth_corners: false, smooth_indents: false };
         assert_eq!(serde_json::from_str::<LiveShape>(&serde_json::to_string(&round).unwrap()).unwrap(), round);
     }
@@ -418,7 +421,10 @@ mod tests {
         // with them off) has no such keys and loads with both off.
         let old = r#"{"kind":"polygon","rect":[0.0,0.0,10.0,10.0],"sides":5,"star_ratio":0.5,"corner_radius":2.0}"#;
         let back: LiveShape = serde_json::from_str(old).unwrap();
-        assert_eq!(back, LiveShape::Polygon { rect: [0.0, 0.0, 10.0, 10.0], sides: 5, star_ratio: 0.5, corner_radius: 2.0, smooth_corners: false, smooth_indents: false });
+        assert_eq!(
+            back,
+            LiveShape::Polygon { rect: [0.0, 0.0, 10.0, 10.0], sides: 5, star_ratio: 0.5, corner_radius: 2.0, smooth_corners: false, smooth_indents: false }
+        );
         let plain = serde_json::to_string(&back).unwrap();
         assert!(!plain.contains("smooth"), "{plain}");
         for (smooth_corners, smooth_indents) in [(true, false), (false, true), (true, true)] {

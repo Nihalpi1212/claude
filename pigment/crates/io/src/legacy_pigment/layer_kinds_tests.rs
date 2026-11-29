@@ -423,26 +423,20 @@ fn shape_layers() {
     assert_eq!(live("v3-shape-rect"), Some(LiveShape::Rect { rect: [5.0, 4.0, 30.0, 22.0], radii: [6.0, 0.0, 3.0, 9.0] }));
     assert_eq!(live("v3-shape-ellipse"), Some(LiveShape::Ellipse { rect: [4.0, 6.0, 32.0, 20.0] }));
     assert_eq!(live("v3-shape-triangle"), Some(LiveShape::Triangle { rect: [6.0, 4.0, 28.0, 24.0], corner_radius: 3.0 }));
-    assert_eq!(live("v3-shape-polygon"), Some(LiveShape::Polygon { rect: [8.0, 4.0, 24.0, 24.0], sides: 6, star_ratio: 1.0, corner_radius: 0.0, smooth_corners: false, smooth_indents: false }));
-    assert_eq!(live("v3-shape-star"), Some(LiveShape::Polygon { rect: [8.0, 4.0, 24.0, 24.0], sides: 5, star_ratio: 0.45, corner_radius: 0.0, smooth_corners: false, smooth_indents: false }));
+    assert_eq!(
+        live("v3-shape-polygon"),
+        Some(LiveShape::Polygon { rect: [8.0, 4.0, 24.0, 24.0], sides: 6, star_ratio: 1.0, corner_radius: 0.0, smooth_corners: false, smooth_indents: false })
+    );
+    assert_eq!(
+        live("v3-shape-star"),
+        Some(LiveShape::Polygon { rect: [8.0, 4.0, 24.0, 24.0], sides: 5, star_ratio: 0.45, corner_radius: 0.0, smooth_corners: false, smooth_indents: false })
+    );
     assert_eq!(live("v3-shape-line"), Some(LiveShape::Line { from: [5.0, 26.0], to: [34.0, 6.0], weight: 4.0 }));
     assert!(matches!(live("v3-shape-line-arrow"), Some(LiveShape::ArrowLine { start: false, end: true, width: 12.0, length: 15.0, concavity: 20.0, .. })));
-    // A smoothed star opens live with Smooth Star Indents (B15), and its outline regenerates as the app drew it.
-    let r = open("v3-shape-star-smooth");
-    let s = shape_of(&r.document, "Shape");
-    let Some(star @ LiveShape::Polygon { smooth_corners: false, smooth_indents: true, sides: 5, .. }) = &s.live else { panic!("{:?}", s.live) };
-    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
-    let anchors = |p: &photocraft_doc::Path| p.subpaths.iter().flat_map(|sp| sp.knots.iter().map(|k| (k.anchor.x, k.anchor.y))).collect::<Vec<_>>();
-    let (stored, regenerated) = (anchors(&s.path), anchors(&photocraft_vector::shapes::live_path(star)));
-    assert_eq!(stored.len(), regenerated.len(), "{stored:?} / {regenerated:?}");
-    let nearest = |a: (f64, f64)| regenerated.iter().map(|b| (a.0 - b.0).hypot(a.1 - b.1)).fold(f64::INFINITY, f64::min);
-    assert!(stored.iter().all(|a| nearest(*a) < 0.05), "{stored:?} / {regenerated:?}");
     // What PhotoCraft's live shapes cannot be opens as a path, and says so.
-    for (name, why) in [("v3-shape-rect-turned", "the rectangle is turned")] {
-        let r = open(name);
-        assert_eq!(shape_of(&r.document, "Shape").live, None);
-        assert_eq!(r.warnings, [format!("{why}, which Pigment's live shapes are not; it opens as a path (\"Shape\")")]);
-    }
+    let r = open("v3-shape-rect-turned");
+    assert_eq!(shape_of(&r.document, "Shape").live, None);
+    assert_eq!(r.warnings, ["the rectangle is turned, which Pigment's live shapes are not; it opens as a path (\"Shape\")"]);
     assert_eq!(live("v3-shape-custom"), None);
     let doc = open("v3-shape-stroke-options").document;
     let stroke = shape_of(&doc, "Shape").stroke.clone().unwrap();
@@ -453,6 +447,23 @@ fn shape_layers() {
     let l = layer(&doc.layers, "Shape");
     assert!(matches!(l.content, LayerContent::Fill(Fill::Pattern { .. })) && l.vector_mask.is_some());
     assert_eq!(doc.patterns.len(), 1);
+}
+
+/// A smoothed JavaScript star opens live (B15; it opened as a path before).
+#[test]
+fn a_smoothed_star_opens_live_with_its_smooth_flags() {
+    // A smoothed star opens live with Smooth Corners and Smooth Star Indents (B15), and its outline regenerates as
+    // the app drew it.
+    let r = open("v3-shape-star-smooth");
+    let s = shape_of(&r.document, "Shape");
+    let Some(star @ LiveShape::Polygon { smooth_corners: true, smooth_indents: true, sides: 5, .. }) = &s.live else { panic!("{:?}", s.live) };
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    let points = |p: &photocraft_doc::Path| {
+        p.subpaths.iter().flat_map(|sp| sp.knots.iter().flat_map(|k| [k.anchor, k.in_ctrl, k.out_ctrl])).map(|q| (q.x, q.y)).collect::<Vec<_>>()
+    };
+    let (stored, regenerated) = (points(&s.path), points(&photocraft_vector::shapes::live_path(star)));
+    assert_eq!(stored.len(), regenerated.len(), "{stored:?} / {regenerated:?}");
+    assert!(stored.iter().zip(&regenerated).all(|(a, b)| (a.0 - b.0).hypot(a.1 - b.1) < 0.05), "{stored:?} / {regenerated:?}");
 }
 
 #[test]

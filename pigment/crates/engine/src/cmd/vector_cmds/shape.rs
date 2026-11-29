@@ -403,7 +403,13 @@ pub(crate) fn with_shape<R>(s: &mut Session, id: LayerId, label: &str, f: impl F
 }
 
 /// [`with_shape`], copying `pats` into the document in the same step (Pigment: pattern paints).
-fn with_shape_patterns<R>(s: &mut Session, id: LayerId, label: &str, pats: &[photocraft_doc::Pattern], f: impl FnOnce(&mut ShapeLayer, &mut Layer) -> Result<R>) -> Result<R> {
+fn with_shape_patterns<R>(
+    s: &mut Session,
+    id: LayerId,
+    label: &str,
+    pats: &[photocraft_doc::Pattern],
+    f: impl FnOnce(&mut ShapeLayer, &mut Layer) -> Result<R>,
+) -> Result<R> {
     if let Some(st) = s.active() {
         let locks = st.doc.effective_locks(id);
         if locks.all || locks.pixels {

@@ -92,7 +92,8 @@ fn hostile_placements_never_panic() {
         let sh = ShapeLayer { path: photocraft_vector::shapes::rect(9.0, 7.0, 40.0, 30.0), fill: Some(fill(scale, angle, true, phase)), ..Default::default() };
         let _ = render_shape(&d, &sh);
     }
-    let huge = ShapeLayer { path: photocraft_vector::shapes::rect(-1e12, -1e12, 2e12, 2e12), fill: Some(fill(1.0, 0.0, true, (0.0, 0.0))), ..Default::default() };
+    let huge =
+        ShapeLayer { path: photocraft_vector::shapes::rect(-1e12, -1e12, 2e12, 2e12), fill: Some(fill(1.0, 0.0, true, (0.0, 0.0))), ..Default::default() };
     assert!(frame(&huge, d.bounds()) == d.bounds());
     let _ = render_shape(&d, &huge);
 }

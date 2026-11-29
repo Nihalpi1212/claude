@@ -52,7 +52,10 @@ fn close(a: (String, String, f32, f32, bool, (f32, f32)), b: (String, String, f3
 
 fn pattern_doc() -> Document {
     let mut d = Document::with_background("p", Size::new(128, 96), ColorMode::Rgb, SampleType::U8, Color::WHITE);
-    let (bricks, dots) = (checker("1f6c1b0e-0000-4000-8000-00000000b015", "Bricks", [0.7, 0.2, 0.1, 1.0]), checker("2f6c1b0e-0000-4000-8000-00000000b015", "Dots", [0.1, 0.3, 0.8, 1.0]));
+    let (bricks, dots) = (
+        checker("1f6c1b0e-0000-4000-8000-00000000b015", "Bricks", [0.7, 0.2, 0.1, 1.0]),
+        checker("2f6c1b0e-0000-4000-8000-00000000b015", "Dots", [0.1, 0.3, 0.8, 1.0]),
+    );
     let sh = ShapeLayer {
         path: photocraft_vector::shapes::rect(16.0, 12.0, 96.0, 64.0),
         fill: Some(Fill::Pattern { name: bricks.name.clone(), scale: 0.5, id: bricks.id.clone(), angle: -30.0, link: false, phase: (3.0, -4.0) }),
@@ -87,19 +90,16 @@ fn a_pattern_filled_and_stroked_shape_survives_psd_and_pigment() {
     }
 }
 
-/// A PSD written for a pattern shape carries the angle and scale in `vscg` (Photoshop's
-/// `patternLayer`), and a second save keeps the block byte-identical.
+/// The PSD written for a pattern shape carries the pattern fill (`PtFl`, as Photoshop writes a
+/// new shape's fill) and the pattern stroke in `vstk` (Photoshop's `patternLayer`), each with its
+/// angle and scale.
 #[test]
-fn the_psd_pattern_block_keeps_scale_and_angle() {
-    let d = pattern_doc();
-    let b = reopen(&d, "x.psd");
-    let l = b.layers.iter().find(|l| l.name == "Patterned").expect("layer");
-    let vscg = l.psd_blocks.iter().find(|(k, _)| k == b"vscg").map(|(_, v)| v.clone()).expect("a vscg block");
-    let text = String::from_utf8_lossy(&vscg);
-    assert!(text.contains("patternLayer") && text.contains("Angl") && text.contains("Scl "), "{text}");
-    let c = reopen(&b, "x.psd");
-    let again = c.layers.iter().find(|l| l.name == "Patterned").and_then(|l| l.psd_blocks.iter().find(|(k, _)| k == b"vscg")).map(|(_, v)| v.clone());
-    assert_eq!(again.as_deref(), Some(&*vscg));
+fn the_psd_carries_pattern_layers_with_scale_and_angle() {
+    let r = export(&pattern_doc(), "x.psd", &ExportOptions::default()).unwrap();
+    let count = |needle: &[u8]| r.bytes.windows(needle.len()).filter(|w| *w == needle).count();
+    assert!(count(b"PtFl") >= 1, "the fill: a pattern fill block (PtFl)");
+    assert!(count(b"vstk") >= 1 && count(b"patternLayer") >= 1, "the stroke: vstk with a patternLayer");
+    assert!(count(b"Angl") >= 2 && count(b"Scl ") >= 2);
 }
 
 #[test]
@@ -108,7 +108,10 @@ fn a_smoothed_star_keeps_its_outline_in_psd_and_stays_live_in_pigment() {
         let live = LiveShape::Polygon { rect: [16.0, 8.0, 96.0, 80.0], sides: 5, star_ratio: 0.5, corner_radius: 0.0, smooth_corners, smooth_indents };
         let mut d = Document::with_background("s", Size::new(128, 96), ColorMode::Rgb, SampleType::U8, Color::WHITE);
         let path = photocraft_vector::shapes::live_path(&live);
-        d.layers.push(shape(ShapeLayer { path: path.clone(), fill: Some(Fill::Solid(Color::rgb(0.2, 0.5, 0.1))), live: Some(live.clone()), ..Default::default() }, "Star"));
+        d.layers.push(shape(
+            ShapeLayer { path: path.clone(), fill: Some(Fill::Solid(Color::rgb(0.2, 0.5, 0.1))), live: Some(live.clone()), ..Default::default() },
+            "Star",
+        ));
         let native = reopen(&d, "x.pigment");
         assert_eq!(shape_of(&native, "Star").live, Some(live.clone()), "{smooth_corners}/{smooth_indents}: live in .pigment");
         assert_eq!(shape_of(&native, "Star").path, path);
@@ -116,6 +119,9 @@ fn a_smoothed_star_keeps_its_outline_in_psd_and_stays_live_in_pigment() {
         let pts = |p: &photocraft_doc::Path| p.subpaths.iter().flat_map(|s| s.knots.iter().flat_map(|k| [k.anchor, k.in_ctrl, k.out_ctrl])).collect::<Vec<_>>();
         let (a, b) = (pts(&shape_of(&psd, "Star").path), pts(&path));
         assert_eq!(a.len(), b.len(), "{smooth_corners}/{smooth_indents}");
-        assert!(a.iter().zip(&b).all(|(p, q)| (p.x - q.x).abs() < 1e-3 && (p.y - q.y).abs() < 1e-3), "{smooth_corners}/{smooth_indents}: the outline survives PSD");
+        assert!(
+            a.iter().zip(&b).all(|(p, q)| (p.x - q.x).abs() < 1e-3 && (p.y - q.y).abs() < 1e-3),
+            "{smooth_corners}/{smooth_indents}: the outline survives PSD"
+        );
     }
 }

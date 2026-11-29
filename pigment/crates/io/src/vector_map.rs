@@ -745,7 +745,13 @@ mod tests {
             let b = vogk_bytes(&s, 72.0).unwrap();
             assert_eq!(live_from_vogk(&b), Some(s));
         }
-        assert!(vogk_bytes(&LiveShape::Polygon { rect: [0.0; 4], sides: 5, star_ratio: 1.0, corner_radius: 0.0, smooth_corners: false, smooth_indents: false }, 72.0).is_none());
+        assert!(
+            vogk_bytes(
+                &LiveShape::Polygon { rect: [0.0; 4], sides: 5, star_ratio: 1.0, corner_radius: 0.0, smooth_corners: false, smooth_indents: false },
+                72.0
+            )
+            .is_none()
+        );
     }
 
     /// A PSD arrow keeps a negative concavity, and one past 50 % opens clamped to 50 (#13258).

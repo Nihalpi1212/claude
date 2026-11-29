@@ -49,7 +49,14 @@ fn smooth_star_indents_round_the_inner_points_and_leave_the_outer_ones_sharp() {
         assert!((d(inner, from.anchor) - half).abs() < 1e-9 && (d(inner, to.anchor) - half).abs() < 1e-9, "inner point {n}: half the shorter edge");
     }
     // On a square box the edges are equal, so the arcs meet the edges' midpoints.
-    let square = live_path(&LiveShape::Polygon { rect: [0.0, 0.0, 100.0, 100.0], sides: 5, star_ratio: 0.5, corner_radius: 0.0, smooth_corners: false, smooth_indents: true });
+    let square = live_path(&LiveShape::Polygon {
+        rect: [0.0, 0.0, 100.0, 100.0],
+        sides: 5,
+        star_ratio: 0.5,
+        corner_radius: 0.0,
+        smooth_corners: false,
+        smooth_indents: true,
+    });
     let [x, y, w, h] = [0.0, 0.0, 100.0, 100.0];
     let sv: Vec<[f64; 2]> = polygon(x, y, w, h, 5, 0.5).subpaths[0].knots.iter().map(|k| [k.anchor.x, k.anchor.y]).collect();
     for n in 0..5 {
@@ -59,21 +66,43 @@ fn smooth_star_indents_round_the_inner_points_and_leave_the_outer_ones_sharp() {
 
 #[test]
 fn smooth_corners_round_every_vertex_of_a_plain_polygon_as_far_as_the_edges_allow() {
-    let p = polygon_of(6, 1.0, 0.0, true, false);
+    // A regular hexagon (a square box): each corner's arc reaches the middle of both its edges, so
+    // neighbouring arcs meet there and join into one smooth knot per edge, as the JavaScript
+    // Pigment drew it.
+    let square = |r: f64, sc: bool, si: bool| {
+        live_path(&LiveShape::Polygon { rect: [0.0, 0.0, 200.0, 200.0], sides: 6, star_ratio: 1.0, corner_radius: r, smooth_corners: sc, smooth_indents: si })
+    };
+    let p = square(0.0, true, false);
     let knots = &p.subpaths[0].knots;
-    assert_eq!(knots.len(), 12);
-    assert!(knots.iter().all(has_handles));
-    let v = sharp(6, 1.0);
-    for i in 0..6 {
-        let f = fillet(v[(i + 5) % 6], v[i], v[(i + 1) % 6], f64::INFINITY).expect("a rounding");
-        assert!(near(f.from, knots[2 * i].anchor) && near(f.to, knots[2 * i + 1].anchor), "vertex {i}");
+    assert_eq!(knots.len(), 6);
+    let v: Vec<[f64; 2]> = polygon(0.0, 0.0, 200.0, 200.0, 6, 1.0).subpaths[0].knots.iter().map(|k| [k.anchor.x, k.anchor.y]).collect();
+    for (i, k) in knots.iter().enumerate() {
+        assert!(k.smooth && has_handles(k), "knot {i} is a smooth curve knot");
+        // Knot i joins vertex i-1's arc to vertex i's, on the middle of the edge between them.
+        let (a, b) = (v[(i + 5) % 6], v[i]);
+        assert!(near(mid(a, b), k.anchor), "knot {i} sits on the middle of its edge");
+        // Its handles run along the edge, on either side.
+        let cross = |q: Point| (b[0] - a[0]) * (q.y - a[1]) - (b[1] - a[1]) * (q.x - a[0]);
+        assert!(cross(k.in_ctrl).abs() < 1e-6 && cross(k.out_ctrl).abs() < 1e-6, "knot {i}: handles along the edge");
     }
-    // The infinite radius is capped as fillet caps any radius: a huge corner radius is the same.
-    assert_eq!(p, polygon_of(6, 1.0, 1.0e9, false, false));
     // Smooth Corners overrides the corner radius.
-    assert_eq!(polygon_of(6, 1.0, 5.0, true, false), p);
+    assert_eq!(square(5.0, true, false), p);
     // Smooth Star Indents alone changes nothing on a plain polygon (it has no indents).
     assert_eq!(polygon_of(6, 1.0, 5.0, false, true), polygon_of(6, 1.0, 5.0, false, false));
+    // In a wide box the edges differ: every corner is still rounded as far as its shorter edge
+    // allows, and arcs join only where they meet.
+    let wide = polygon_of(6, 1.0, 0.0, true, false);
+    let sharp = sharp(6, 1.0);
+    let ends: Vec<[f64; 2]> = (0..6)
+        .flat_map(|i| {
+            let f = fillet(sharp[(i + 5) % 6], sharp[i], sharp[(i + 1) % 6], f64::INFINITY).expect("a rounding");
+            [f.from, f.to]
+        })
+        .collect();
+    let anchors = &wide.subpaths[0].knots;
+    assert!(anchors.iter().all(|k| ends.iter().any(|e| near(*e, k.anchor))), "every anchor is an arc's end");
+    assert!(ends.iter().all(|e| anchors.iter().any(|k| near(*e, k.anchor))), "every arc's end is an anchor");
+    assert!(anchors.iter().all(has_handles));
 }
 
 #[test]
@@ -84,10 +113,19 @@ fn smooth_corners_on_a_star_round_its_outer_points_and_both_round_everything() {
     for chunk in knots.chunks(3) {
         assert!(has_handles(&chunk[0]) && has_handles(&chunk[1]) && !has_handles(&chunk[2]));
     }
-    let both = polygon_of(5, 0.5, 0.0, true, true);
-    assert_eq!(both.subpaths[0].knots.len(), 20);
-    assert!(both.subpaths[0].knots.iter().all(has_handles));
-    // A star with a corner radius and smooth indents: radius on the outer points, smooth inner ones.
+    // Both on a star in a square box: a wavy outline of ten smooth knots, one per edge.
+    let both = live_path(&LiveShape::Polygon {
+        rect: [0.0, 0.0, 100.0, 100.0],
+        sides: 5,
+        star_ratio: 0.5,
+        corner_radius: 0.0,
+        smooth_corners: true,
+        smooth_indents: true,
+    });
+    assert_eq!(both.subpaths[0].knots.len(), 10);
+    assert!(both.subpaths[0].knots.iter().all(|k| k.smooth && has_handles(k)));
+    // A star with a corner radius and smooth indents: radius on the outer points, smooth inner
+    // ones; the arcs don't meet, so each keeps its two anchors.
     let mixed = polygon_of(5, 0.5, 4.0, false, true);
     assert_eq!(mixed.subpaths[0].knots.len(), 20);
     let v = sharp(5, 0.5);
