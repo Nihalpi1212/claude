@@ -172,7 +172,10 @@ fn handles_curve_the_blur_direction() {
     let (_, uy, _) = PathFlow::new(&paths, bounds()).at(0.2 * W as f32, 0.7 * W as f32).unwrap();
     assert!(uy.abs() < 1e-3);
     let src = pattern();
-    assert_ne!(bits(&kernel(&wrapped(paths.clone(), extras), &src, bounds(), &ctx(true))), bits(&kernel(&FilterParams::PathBlur { paths }, &src, bounds(), &ctx(true))));
+    assert_ne!(
+        bits(&kernel(&wrapped(paths.clone(), extras), &src, bounds(), &ctx(true))),
+        bits(&kernel(&FilterParams::PathBlur { paths }, &src, bounds(), &ctx(true)))
+    );
 }
 
 #[test]
@@ -239,7 +242,10 @@ fn tiled_equals_untiled_with_every_extra_on() {
         BlurPath { points: vec![[0.2, 0.9], [0.8, 0.6]], speed: 8.0, taper: 0.0 },
     ];
     let shape = PathShape {
-        knots: vec![Knot { anchor: [0.1, 0.2], handle_in: None, handle_out: Some([0.4, 0.8]) }, Knot { anchor: [0.9, 0.3], handle_in: Some([0.6, 0.0]), handle_out: None }],
+        knots: vec![
+            Knot { anchor: [0.1, 0.2], handle_in: None, handle_out: Some([0.4, 0.8]) },
+            Knot { anchor: [0.9, 0.3], handle_in: Some([0.6, 0.0]), handle_out: None },
+        ],
         end_speeds: Some([5.0, 35.0]),
         end_shapes: Some([[1.0, 1.0], [0.0, -1.0]]),
     };
@@ -265,7 +271,9 @@ fn tiled_equals_untiled_with_every_extra_on() {
 #[test]
 fn hostile_extras_stay_finite_and_bounded() {
     let src = pattern();
-    let many: Vec<Knot> = (0..5000).map(|i| Knot { anchor: [(i % 7) as f32 / 7.0, (i % 5) as f32 / 5.0], handle_in: Some([0.5, f32::NAN]), handle_out: Some([1e30, -1e30]) }).collect();
+    let many: Vec<Knot> = (0..5000)
+        .map(|i| Knot { anchor: [(i % 7) as f32 / 7.0, (i % 5) as f32 / 5.0], handle_in: Some([0.5, f32::NAN]), handle_out: Some([1e30, -1e30]) })
+        .collect();
     let paths = vec![BlurPath { points: vec![], speed: f32::INFINITY, taper: f32::NAN }, straight(10.0)];
     let extras = PathExtras {
         centered: false,
@@ -289,7 +297,11 @@ fn the_extras_serialise_inside_the_wrapper() {
     let extras = PathExtras {
         centered: false,
         mode: PathMode::RearSyncFlash,
-        paths: vec![PathShape { knots: vec![Knot { anchor: [0.1, 0.2], handle_in: None, handle_out: Some([0.3, 0.1]) }, Knot::corner([0.9, 0.5])], end_speeds: Some([10.0, 40.0]), end_shapes: None }],
+        paths: vec![PathShape {
+            knots: vec![Knot { anchor: [0.1, 0.2], handle_in: None, handle_out: Some([0.3, 0.1]) }, Knot::corner([0.9, 0.5])],
+            end_speeds: Some([10.0, 40.0]),
+            end_shapes: None,
+        }],
     };
     let p = wrapped(vec![straight(20.0)], extras);
     let json = serde_json::to_value(&p).unwrap();
@@ -298,6 +310,10 @@ fn the_extras_serialise_inside_the_wrapper() {
     assert!(json["path"]["paths"][0]["knots"][0].get("in").is_none());
     assert_eq!(serde_json::from_value::<FilterParams>(json).unwrap(), p);
     // Without extras the wrapper's form is B10's.
-    let plain = FilterParams::GalleryFx(Box::new(GalleryFx { blur: FilterParams::PathBlur { paths: vec![straight(20.0)] }, effects: GalleryEffects::default(), path: None }));
+    let plain = FilterParams::GalleryFx(Box::new(GalleryFx {
+        blur: FilterParams::PathBlur { paths: vec![straight(20.0)] },
+        effects: GalleryEffects::default(),
+        path: None,
+    }));
     assert!(serde_json::to_value(&plain).unwrap().get("path").is_none());
 }

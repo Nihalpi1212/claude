@@ -30,7 +30,11 @@ fn pair(v: &Value, limit: f32) -> Option<[f32; 2]> {
 
 /// A knot: its anchor, and the handles that are numbers.
 fn knot(v: &Value) -> Option<Knot> {
-    Some(Knot { anchor: pair(v.get("anchor")?, REACH)?, handle_in: v.get("in").and_then(|h| pair(h, REACH)), handle_out: v.get("out").and_then(|h| pair(h, REACH)) })
+    Some(Knot {
+        anchor: pair(v.get("anchor")?, REACH)?,
+        handle_in: v.get("in").and_then(|h| pair(h, REACH)),
+        handle_out: v.get("out").and_then(|h| pair(h, REACH)),
+    })
 }
 
 /// An end speed, px.

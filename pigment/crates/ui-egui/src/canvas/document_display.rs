@@ -515,6 +515,7 @@ fn canvas_controls(
     }
     crate::distort_ui::show_in_canvas(app, ui, rect);
     crate::blur_pins::overlay(app, ui, rect);
+    crate::dialogs::path_blur_ui::overlay(app, ui, rect); // Pigment: Path Blur (B11)
     let doc = app.session.documents()[host.idx].doc.id;
     if let Some(shown) = crate::vector_ui::overlay::show_paths(app, ui, rect, doc) {
         let mods = craft::ui::runtime::pointer::frame(ui.ctx()).mods;

@@ -104,9 +104,7 @@ impl PathShape {
     /// Whether this path blurs as its plain `BlurPath` does.
     fn is_plain(&self, path: &BlurPath) -> bool {
         let speed = path.speed.abs();
-        self.knots.iter().all(|k| !k.curves())
-            && self.end_speeds.is_none_or(|[a, b]| a.abs() == speed && b.abs() == speed)
-            && self.end_shapes.is_none()
+        self.knots.iter().all(|k| !k.curves()) && self.end_speeds.is_none_or(|[a, b]| a.abs() == speed && b.abs() == speed) && self.end_shapes.is_none()
     }
 }
 
@@ -181,6 +179,7 @@ pub(crate) struct PathFlow {
 
 impl PathFlow {
     /// The plain flow of `paths`.
+    #[cfg(test)]
     pub(crate) fn new(paths: &[BlurPath], b: Rect) -> Self {
         Self::with_extras(paths, None, b)
     }
@@ -192,7 +191,7 @@ impl PathFlow {
         let shapes = |i: usize| extras.and_then(|e| e.paths.get(i)).filter(|_| i < MAX_EXTRA_PATHS);
         // The flattening budget per curve span, shared out over every span.
         let spans: usize = (0..paths.len()).filter_map(shapes).map(|s| s.knots.len().min(MAX_KNOTS).saturating_sub(1)).sum();
-        let steps = if spans == 0 { CURVE_STEPS } else { (MAX_SEGMENTS / spans).clamp(1, CURVE_STEPS) };
+        let steps = MAX_SEGMENTS.checked_div(spans).map_or(CURVE_STEPS, |n| n.clamp(1, CURVE_STEPS));
         let mut segs = Vec::new();
         let mut geoms = Vec::with_capacity(paths.len());
         for (pi, p) in paths.iter().enumerate() {

@@ -769,6 +769,8 @@ pub(super) mod filter_preview_ui;
 pub(super) mod filter_preview_worker;
 pub(crate) mod format_prompts;
 pub(crate) mod gallery_fx_ui;
+// Pigment: Path Blur on the image (PORTS-B B11)
+pub(crate) mod path_blur_ui;
 pub mod gallery_ui;
 pub(crate) mod guide_edit;
 pub mod guide_layout_ui;
