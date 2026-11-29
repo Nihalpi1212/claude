@@ -9,6 +9,8 @@
 use photocraft_geom::Rect;
 
 mod spin_plan;
+// Pigment: Blur Gallery Effects, Motion Effects and Noise (PORTS-B B10)
+pub(crate) mod effects;
 
 use crate::fxutil::{MAXC, add_sample_premul, gauss_blur_n, gauss_box_radii, premul_window, smoothstep, unpremul_px, xy};
 use crate::image::{Image, premultiply};
