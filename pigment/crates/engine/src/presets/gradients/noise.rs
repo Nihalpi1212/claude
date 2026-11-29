@@ -108,13 +108,49 @@ pub fn drop_fill_noise(f: &mut Fill) {
     }
 }
 
-/// `gradient.fill.create` and `set`: `"noise"` applied to `f`; explicit `stops`, `transparency`
-/// or `midpoints` without it make `f` solid (those are what it then shows).
-pub fn apply_fill_params(f: &mut Fill, p: &Value, cmd: &str) -> Result<()> {
+/// Whether the stops of `after` are those of noise gradient fill `before` (its bake), within what
+/// a round trip through `gradient.fill.get` (colours as `#rrggbb`) or the canvas's overlay changes.
+/// False when `before` is not a noise gradient.
+pub fn is_own_bake(before: &Fill, after: &Fill) -> bool {
+    let (
+        Fill::Gradient { stops: s0, opacity_stops: o0, midpoints: m0, noise: Some(_), .. },
+        Fill::Gradient { stops: s1, opacity_stops: o1, midpoints: m1, .. },
+    ) = (before, after)
+    else {
+        return false;
+    };
+    const AT: f32 = 1e-4;
+    const COLOR: f32 = 0.6 / 255.0;
+    let mid = |m: &[f32], i: usize| m.get(i).copied().unwrap_or(0.5);
+    let opaque = |o: &[(f32, f32)]| o.iter().all(|(_, a)| (a - 1.0).abs() < 1e-4);
+    let colors = s0.len() == s1.len()
+        && s0.iter().zip(s1).all(|((t0, c0), (t1, c1))| {
+            let (a, b) = (c0.to_rgb(), c1.to_rgb());
+            (t0 - t1).abs() < AT && (0..3).all(|i| (a[i] - b[i]).abs() < COLOR) && (c0.alpha - c1.alpha).abs() < COLOR
+        });
+    let mids = (0..s0.len().saturating_sub(1)).all(|i| (mid(m0, i) - mid(m1, i)).abs() < AT);
+    let opacity = (opaque(o0) && opaque(o1))
+        || (o0.len() == o1.len() && o0.iter().zip(o1).all(|((t0, a0), (t1, a1))| (t0 - t1).abs() < AT && (a0 - a1).abs() < 1e-3));
+    colors && mids && opacity
+}
+
+/// `gradient.fill.create` and `set` (`before` = the fill before the params): `"noise"` applied to
+/// `f`; explicit `stops`, `transparency` or `midpoints` without it make `f` solid (those are what
+/// it then shows), unless they are the noise gradient's own bake (a handle drag on the canvas or
+/// a `get` → `set` round trip sends them back), which keeps it exactly.
+pub fn apply_fill_params(before: &Fill, f: &mut Fill, p: &Value, cmd: &str) -> Result<()> {
     let current = fill_parts(f).and_then(|(_, _, _, n)| n.clone());
     match param(p, current.as_ref(), cmd)? {
         Some(n) => set_fill_noise(f, n),
-        None if ["stops", "transparency", "midpoints"].iter().any(|k| p.get(*k).is_some()) => drop_fill_noise(f),
+        None if ["stops", "transparency", "midpoints"].iter().any(|k| p.get(*k).is_some()) => {
+            if is_own_bake(before, f) {
+                if let (Fill::Gradient { stops: s0, opacity_stops: o0, midpoints: m0, .. }, Some((s1, o1, m1, _))) = (before, fill_parts(f)) {
+                    (*s1, *o1, *m1) = (s0.clone(), o0.clone(), m0.clone());
+                }
+            } else {
+                drop_fill_noise(f);
+            }
+        }
         None => {}
     }
     Ok(())

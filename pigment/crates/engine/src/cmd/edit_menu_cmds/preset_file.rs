@@ -147,6 +147,7 @@ pub fn export_kind(s: &mut Session, file: &mut PresetFile, kind: &str, pick: &Pi
         "styles" => {
             let builtin = crate::presets::styles::builtin();
             file.styles = filter_groups(&s.presets.styles, |g, i| pick.keeps(g, &i.name, &i.name, is_builtin(&builtin, g, i)));
+            style_patterns(s, file, cmd)?;
             file.styles.iter().map(|g| g.items.len()).sum()
         }
         "customShapes" => {
@@ -191,6 +192,27 @@ pub fn export_kind(s: &mut Session, file: &mut PresetFile, kind: &str, pick: &Pi
     })
 }
 
+/// The patterns `file`'s styles use (Pattern Overlays, pattern strokes, Bevel textures), from the
+/// open document or the library, added to `file.patterns` without folders, as `.asl` exports carry
+/// them: a style that names a pattern the reading library lacks cannot be applied. Built-ins as
+/// shipped are in every library and stay out; a pattern found nowhere is left out.
+fn style_patterns(s: &mut Session, file: &mut PresetFile, cmd: &str) -> Result<()> {
+    crate::presets::patterns::sync(s);
+    let builtins = crate::pattern_cmds::builtin();
+    let effects: Vec<photocraft_doc::Effect> = file.styles.iter().flat_map(|g| &g.items).flat_map(|st| st.effects.iter().cloned()).collect();
+    for (name, id) in photocraft_io::asl_map::referenced_patterns(&effects) {
+        let key = if id.is_empty() { &name } else { &id };
+        let Some(pat) = crate::pattern_cmds::resolve(s, key).filter(|_| !key.is_empty()) else { continue };
+        if crate::pattern_cmds::is_pristine_builtin(&pat, &builtins) || file.patterns.iter().any(|e| e.id == pat.id) {
+            continue;
+        }
+        let bytes =
+            photocraft_io::pattern_map::write_pat(std::slice::from_ref(&pat)).map_err(|e| bad(cmd, format!("pattern \"{}\": {e}", pat.display_name())))?;
+        file.patterns.push(PatternEntry { id: pat.id.clone(), name: pat.name.clone(), data: photocraft_paint::tile::b64_encode(&bytes) });
+    }
+    Ok(())
+}
+
 fn export_patterns(s: &mut Session, file: &mut PresetFile, pick: &Pick, cmd: &str) -> Result<usize> {
     crate::presets::patterns::sync(s);
     let builtins = crate::pattern_cmds::builtin();
@@ -214,7 +236,10 @@ fn export_patterns(s: &mut Session, file: &mut PresetFile, pick: &Pick, cmd: &st
         }
     }
     let n = entries.len();
+    // The patterns the file's styles use stay (`style_patterns`), once.
+    let styles_use: Vec<PatternEntry> = std::mem::take(&mut file.patterns).into_iter().filter(|e| !entries.iter().any(|x| x.id == e.id)).collect();
     file.patterns = entries;
+    file.patterns.extend(styles_use);
     file.pattern_groups = groups;
     Ok(n)
 }
@@ -370,6 +395,19 @@ impl Staged {
             }
             st.count(&mut lib, incoming, &none, "gradients", cmd)?;
             st.gradients = Some(lib);
+        }
+        if want("styles") && !want("patterns") {
+            // The patterns the file's styles use come with them (all of them come with `patterns`).
+            let effects: Vec<photocraft_doc::Effect> = file.styles.iter().flat_map(|g| &g.items).flat_map(|st| st.effects.iter().cloned()).collect();
+            let used = photocraft_io::asl_map::referenced_patterns(&effects);
+            let mut only = PresetFile {
+                patterns: std::mem::take(&mut file.patterns)
+                    .into_iter()
+                    .filter(|e| used.iter().any(|(name, id)| if id.is_empty() { !name.is_empty() && *name == e.name } else { *id == e.id }))
+                    .collect(),
+                ..PresetFile::default()
+            };
+            st.read_patterns(s, &mut only, cmd)?;
         }
         if want("styles") {
             let mut lib = s.presets.styles.clone();

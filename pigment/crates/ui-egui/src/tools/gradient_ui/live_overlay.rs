@@ -31,10 +31,11 @@ fn point(p: [f32; 2]) -> Point {
     Point::new(f64::from(p[0]), f64::from(p[1]))
 }
 
-/// `gradient.fill.set` params for `value` on `layer`: the line in document pixels and the stops.
-fn set_params(layer: LayerId, value: &LineGradient) -> Value {
+/// `gradient.fill.set` params for `value` on `layer`: the line in document pixels, and the stops when they differ from
+/// `before` (the fill's own), so a handle drag leaves them alone (and a noise gradient keeps its noise).
+fn set_params(layer: LayerId, before: &LineGradient, value: &LineGradient) -> Value {
     let at = |p: Point| [p.x as f32, p.y as f32];
-    let mut p = stops::fill_params(&value.stops);
+    let mut p = if value.stops == before.stops { json!({}) } else { stops::fill_params(&value.stops) };
     p["layer"] = json!(layer.0);
     p["from"] = json!(at(value.line.start));
     p["to"] = json!(at(value.line.end));
@@ -68,7 +69,7 @@ pub(crate) fn show(app: &mut PhotocraftApp, ui: &mut Ui, at: Rect) -> Option<(La
     let value = LineGradient::new(GradientLine::new(point(start), point(end)), stops::of_fill(&fill));
     let sampler = stops::sampler(app.session.tools.foreground, app.session.tools.background);
     let mut overlay =
-        GradientOverlay::new("Gradient", Bind::given(value)).style(style_of(*style)).midpoints(true).rules(StopRules::new(StopRows::Split)).sampler(&sampler);
+        GradientOverlay::new("Gradient", Bind::given(value.clone())).style(style_of(*style)).midpoints(true).rules(StopRules::new(StopRows::Split)).sampler(&sampler);
     if *reverse {
         overlay = overlay.reverse();
     }
@@ -79,7 +80,7 @@ pub(crate) fn show(app: &mut PhotocraftApp, ui: &mut Ui, at: Rect) -> Option<(La
     let events = &out.edit.events;
     match events.ended() {
         Some(EditEvent::Commit { after, .. } | EditEvent::Set { after, .. }) => {
-            if let Err(error) = app.run(cmds::SET, set_params(layer.id, after)) {
+            if let Err(error) = app.run(cmds::SET, set_params(layer.id, &value, after)) {
                 app.ui.status = error;
                 app.ui.status_error = true;
             }
@@ -88,7 +89,7 @@ pub(crate) fn show(app: &mut PhotocraftApp, ui: &mut Ui, at: Rect) -> Option<(La
         Some(_) => None,
         None => {
             let proposed = events.value()?;
-            let fill = edited_fill(app, &layer, canvas, cmds::SET, &set_params(layer.id, proposed))?;
+            let fill = edited_fill(app, &layer, canvas, cmds::SET, &set_params(layer.id, &value, proposed))?;
             Some((layer.id, fill))
         }
     }

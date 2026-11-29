@@ -308,3 +308,49 @@ fn a_files_gradients_are_tidied_and_one_without_stops_is_refused() {
     assert_eq!(far.stops[0], (0.0, crate::presets::gradients::StopColor::Rgb([1.0, 0.0, 0.5])));
     assert_eq!(far.stops[1].0, 1.0);
 }
+
+#[test]
+fn styles_carry_the_patterns_they_use() {
+    // Hunt P-02: a styles-only file had none of its styles' patterns, and a styles-only import left
+    // out those the file held, so applying the style failed ("no pattern …").
+    let mut s = Session::new();
+    s.execute("file.new", json!({"width": 16, "height": 16})).unwrap();
+    s.execute("pattern.presets.new", json!({"name": "Weave", "rect": [0, 0, 8, 8]})).unwrap();
+    let id = s.patterns.items.iter().find(|p| p.name == "Weave").unwrap().id.clone();
+    s.execute("style.presets.new", json!({"name": "Woven", "group": "Mine", "effects": [["patternOverlay", {"pattern": id}]]})).unwrap();
+    let applies = |t: &mut Session| {
+        t.execute("file.new", json!({"width": 16, "height": 16})).unwrap();
+        t.execute("layer.new.layer", json!({})).unwrap();
+        t.execute("style.presets.apply", json!({"preset": "Woven"})).map(drop)
+    };
+    // Export/Import Presets with Styles alone, both ways.
+    let file = s.execute(CMD, json!({"action": "export", "kinds": ["styles"]})).unwrap();
+    assert_eq!(file["data"]["patterns"].as_array().map(Vec::len), Some(1), "the file holds the pattern the style uses");
+    let mut t = Session::new();
+    let r = t.execute(CMD, json!({"action": "import", "kinds": ["styles"], "data": file["data"]})).unwrap();
+    assert_eq!(r["styles"], 1);
+    assert!(t.patterns.items.iter().any(|p| p.id == id), "the style's pattern came with it");
+    applies(&mut t).unwrap();
+    // A file of every kind read for styles alone (the Preset Manager's Load… in the Styles view).
+    let all = export_all(&mut s);
+    assert_eq!(all["data"]["patterns"].as_array().map(Vec::len), Some(1), "once, though both kinds name it");
+    let mut t = Session::new();
+    let bytes = serde_json::to_vec(&all["data"]).unwrap();
+    t.execute(
+        "edit.presets.presetManager",
+        json!({"action": "load", "kind": "styles", "data": photocraft_paint::tile::b64_encode(&bytes), "fileName": "x.pcpresets"}),
+    )
+    .unwrap();
+    applies(&mut t).unwrap();
+    // The Preset Manager's Save Set… of the style.
+    let rows = s.execute("edit.presets.presetManager", json!({"kind": "styles"})).unwrap()["info"]["styles"]["rows"].as_array().unwrap().clone();
+    let at = rows.iter().position(|r| r["name"] == "Woven").unwrap();
+    let set = s.execute("edit.presets.presetManager", json!({"action": "saveSet", "kind": "styles", "index": at, "format": "pcpresets"})).unwrap();
+    let mut t = Session::new();
+    t.execute("edit.presets.presetManager", json!({"action": "load", "kind": "styles", "data": set["data"], "fileName": "Set.pcpresets"})).unwrap();
+    applies(&mut t).unwrap();
+    // Without styles a file's patterns stay out unless asked for.
+    let mut t = Session::new();
+    t.execute(CMD, json!({"action": "import", "kinds": ["gradients"], "data": file["data"]})).unwrap();
+    assert!(!t.patterns.items.iter().any(|p| p.id == id));
+}

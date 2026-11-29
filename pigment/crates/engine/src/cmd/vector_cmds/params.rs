@@ -143,10 +143,15 @@ pub fn path_json(p: &Path) -> Value {
 pub(super) fn fill_json(f: &Fill) -> Value {
     match f {
         Fill::Solid(c) => json!(hex(c)),
-        Fill::Gradient { stops, angle, scale, style, reverse, opacity_stops, midpoints, offset, dither, align, noise: _ } => json!({ "gradient": {
-            "stops": stops.iter().map(|(t, c)| json!([t, hex(c)])).collect::<Vec<_>>(),
-            "angle": angle, "scale": scale * 100.0, "style": format!("{style:?}").to_ascii_lowercase(), "reverse": reverse,
-            "opacityStops": opacity_stops, "midpoints": midpoints, "offset": [offset.0, offset.1], "dither": dither, "align": align } }),
+        Fill::Gradient { stops, angle, scale, style, reverse, opacity_stops, midpoints, offset, dither, align, noise } => {
+            let mut g = json!({
+                "stops": stops.iter().map(|(t, c)| json!([t, hex(c)])).collect::<Vec<_>>(),
+                "angle": angle, "scale": scale * 100.0, "style": format!("{style:?}").to_ascii_lowercase(), "reverse": reverse,
+                "opacityStops": opacity_stops, "midpoints": midpoints, "offset": [offset.0, offset.1], "dither": dither, "align": align });
+            // Pigment: a noise gradient's settings (P3), so a read-modify-write keeps them.
+            crate::presets::gradients::noise::describe(&mut g, noise.as_ref());
+            json!({ "gradient": g })
+        }
         // Pigment: the object form, so a read-modify-write keeps the angle, link and phase.
         Fill::Pattern { name, scale, id, angle, link, phase } => super::shape_pattern::object_json(name, id, *scale, *angle, *link, *phase),
     }
@@ -157,7 +162,7 @@ pub(super) fn fill_json(f: &Fill) -> Value {
 const MAX_GRADIENT_STOPS: usize = 1024;
 
 /// `"#rrggbb"` / `[r,g,b,a]` / `{"gradient":{"stops":[[t,"#hex"|[r,g,b,a]],…],"angle","scale","style","reverse",
-/// "opacityStops":[[t,0..1],…],"midpoints":[0..1,…],"offset":[x,y],"dither","align"}}` / `{"pattern":name,"scale"}` /
+/// "opacityStops":[[t,0..1],…],"midpoints":[0..1,…],"offset":[x,y],"dither","align","noise":{…}?}}` / `{"pattern":name,"scale"}` /
 /// `{"pattern":{"id","name","scale","angle","link","phase"}}` (Pigment).
 /// `null` → `Ok(None)` (no fill).
 pub(super) fn parse_fill(v: &Value) -> std::result::Result<Option<Fill>, String> {
@@ -168,9 +173,17 @@ pub(super) fn parse_fill(v: &Value) -> std::result::Result<Option<Fill>, String>
         return Ok(Some(Fill::Solid(c)));
     }
     if let Some(g) = v.get("gradient") {
+        // Pigment: a noise gradient (P3): its settings, and its bake as the stops, whatever
+        // `stops`, `opacityStops` and `midpoints` say (they are the bake a `shape.get` reported).
+        let noise = match g.get("noise") {
+            None | Some(Value::Null | Value::Bool(false)) => None,
+            Some(n @ Value::Object(_)) => Some(photocraft_doc::NoiseGradient::from_json(n)?),
+            Some(_) => return Err("gradient `noise` is {roughness, model, min, max, restrict, transparency, seed} or false".into()),
+        };
         // Stop lists are capped as `gradient.fill.stop` caps them: more is an error, not a cut.
         let list = |key: &str, what: &str| match g.get(key) {
             None | Some(Value::Null) => Ok(None),
+            Some(Value::Array(_)) if noise.is_some() => Ok(None),
             Some(Value::Array(a)) if a.len() > MAX_GRADIENT_STOPS => Err(format!("too many {what} (max {MAX_GRADIENT_STOPS})")),
             Some(Value::Array(a)) => Ok(Some(a)),
             Some(_) => Err(format!("gradient `{key}` must be an array")),
@@ -212,6 +225,9 @@ pub(super) fn parse_fill(v: &Value) -> std::result::Result<Option<Fill>, String>
             if let Some(a) = g.get("align").and_then(Value::as_bool) {
                 *align = a;
             }
+        }
+        if let Some(n) = noise {
+            crate::presets::gradients::noise::set_fill_noise(&mut fill, Some(n));
         }
         return Ok(Some(fill));
     }

@@ -912,6 +912,30 @@ fn gradient_preset_click_fills_the_selected_shape_layer() {
     assert_eq!((angle, style, scale, reverse), (30.0, photocraft_doc::GradientStyle::Radial, 0.8, true));
 }
 
+/// Hunt P-03: `shape.info` and `shape.edit` dropped a noise gradient's settings, so a read-modify-write
+/// of the fill (or the options bar's angle) made it solid, and an HSB bake over 1024 stops was refused.
+#[test]
+fn a_shapes_noise_gradient_survives_get_and_edit() {
+    let mut s = session(8);
+    let id = LayerId(s.execute("shape.create", json!({"rect": [8, 8, 40, 30], "fill": "#336699"})).unwrap()["layer"].as_u64().unwrap());
+    s.execute("gradient.presets.new", json!({"name": "Static", "noise": {"model": "hsb", "roughness": 100, "seed": 2}})).unwrap();
+    s.execute("gradient.presets.select", json!({"preset": "Static"})).unwrap();
+    let Some(Fill::Gradient { noise: Some(noise), stops, .. }) = shape_fill(&s, id) else { panic!("a noise gradient") };
+    assert!(stops.len() > 1024, "{}", stops.len());
+    let got = s.execute("shape.info", json!({"layer": id.0})).unwrap();
+    let mut fill = got["fill"].clone();
+    assert_eq!(fill["gradient"]["noise"]["seed"], 2, "shape.info reports the settings: {}", fill["gradient"]["noise"]);
+    fill["gradient"]["angle"] = json!(30);
+    s.execute("shape.edit", json!({"layer": id.0, "fill": fill})).unwrap();
+    let Some(Fill::Gradient { noise: kept, stops: after, angle, .. }) = shape_fill(&s, id) else { panic!("a gradient") };
+    assert_eq!((kept.as_ref(), angle), (Some(&noise), 30.0), "the angle changed, the noise stayed");
+    assert_eq!(after, stops);
+    // `noise: false` (or stops without settings) is a solid gradient.
+    s.execute("shape.edit", json!({"layer": id.0, "fill": {"gradient": {"stops": [[0, "#000000"], [1, "#ffffff"]]}}})).unwrap();
+    assert!(matches!(shape_fill(&s, id), Some(Fill::Gradient { noise: None, .. })));
+    assert!(s.execute("shape.edit", json!({"layer": id.0, "fill": {"gradient": {"noise": 3}}})).is_err());
+}
+
 /// A locked shape refuses the click before anything changes, the Gradient tool's gradient included.
 #[test]
 fn gradient_preset_click_on_a_locked_shape_changes_nothing() {

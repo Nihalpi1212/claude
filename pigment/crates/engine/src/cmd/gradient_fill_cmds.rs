@@ -262,9 +262,7 @@ pub fn apply_set(layer: &Layer, f: &Fill, canvas: Rect, p: &Value, fg: [f32; 4],
         if new.len() < 2 {
             return Err(bad(CMD, "a gradient needs at least 2 colour stops"));
         }
-        if new.len() > 1024 {
-            return Err(bad(CMD, "too many colour stops (max 1024)"));
-        }
+        // (The 1024-stop cap is checked below: a noise gradient's own bake can be longer.)
         new.sort_by(|a, b| a.0.total_cmp(&b.0));
         if new.len() != stops.len() {
             midpoints.clear();
@@ -284,7 +282,13 @@ pub fn apply_set(layer: &Layer, f: &Fill, canvas: Rect, p: &Value, fg: [f32; 4],
         *midpoints = mids;
     }
     // Pigment: `"noise"` (and stops edited without it make a noise gradient solid).
-    crate::presets::gradients::noise::apply_fill_params(&mut out, p, CMD)?;
+    crate::presets::gradients::noise::apply_fill_params(f, &mut out, p, CMD)?;
+    if let Fill::Gradient { stops, noise: None, .. } = &out
+        && p.get("stops").is_some()
+        && stops.len() > 1024
+    {
+        return Err(bad(CMD, "too many colour stops (max 1024)"));
+    }
     Ok(out)
 }
 

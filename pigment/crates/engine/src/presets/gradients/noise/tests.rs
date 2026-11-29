@@ -225,3 +225,41 @@ fn a_noise_preset_with_transparency_stops_of_its_own_is_solid() {
     s.execute("paint.gradient", json!({"from": [0, 8], "to": [64, 8], "transparency": [[0, 100], [1, 0]]})).unwrap();
     assert!(s.presets.gradient.noise.is_some());
 }
+
+#[test]
+fn sending_a_noise_fills_own_bake_back_keeps_its_noise() {
+    // Hunt P-01: the canvas overlay's handle drag sent the fill's stops back with the new line, and
+    // `gradient.fill.set` took any stops as a stop edit: the noise fill became solid, and an HSB
+    // bake over 1024 stops was refused ("too many colour stops").
+    let mut s = session();
+    s.execute("gradient.fill.create", json!({"from": [0, 8], "to": [64, 8], NOISE: {"model": "hsb", "roughness": 100, "seed": 2}})).unwrap();
+    let (stops, noise) = fill_noise(&s);
+    assert!(stops.len() > 1024, "the bake is long: {}", stops.len());
+    let rgba: Vec<_> = stops
+        .iter()
+        .map(|(t, c)| {
+            let [r, g, b] = c.to_rgb();
+            json!([t, [r, g, b, c.alpha]])
+        })
+        .collect();
+    let mids = vec![0.5; stops.len() - 1];
+    let h = history_len(&s);
+    s.execute("gradient.fill.set", json!({"from": [8, 8], "to": [56, 8], "stops": rgba, "transparency": [], "midpoints": mids})).unwrap();
+    assert_eq!(history_len(&s), h + 1);
+    let (after, kept) = fill_noise(&s);
+    assert_eq!(kept, noise, "the line moved, the noise stays");
+    assert_eq!(after, stops, "the bake stays exactly");
+    assert!((s.execute("gradient.fill.get", json!({})).unwrap()["from"][0].as_f64().unwrap() - 8.0).abs() < 1e-3);
+    // A `get` → `set` round trip (colours as #rrggbb) keeps it too.
+    let got = s.execute("gradient.fill.get", json!({})).unwrap();
+    let round = json!({"stops": got["stops"], "transparency": got["transparency"], "midpoints": got["midpoints"], "angle": 30});
+    s.execute("gradient.fill.set", round).unwrap();
+    assert_eq!(fill_noise(&s).1, noise);
+    // A real stop edit still makes it solid, and over 1024 stops that are not its bake are refused.
+    let mut edited = got["stops"].as_array().unwrap().clone();
+    edited[0] = json!([0, "#ff00ff"]);
+    assert!(s.execute("gradient.fill.set", json!({"stops": edited})).is_err(), "1154 stops of its own are too many");
+    assert_eq!(fill_noise(&s).1, noise, "a refused edit changes nothing");
+    s.execute("gradient.fill.set", json!({"stops": [[0, "#ff00ff"], [1, "#00ff00"]]})).unwrap();
+    assert!(fill_noise(&s).1.is_none());
+}

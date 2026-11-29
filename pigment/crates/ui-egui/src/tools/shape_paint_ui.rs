@@ -41,12 +41,17 @@ pub(crate) fn rgba(c: Srgba) -> [f32; 4] {
 /// the pattern object form (B15).
 pub(crate) fn paint_param(f: &photocraft_doc::Fill) -> Value {
     match f {
-        photocraft_doc::Fill::Gradient { stops, angle, scale, style, reverse, opacity_stops, midpoints, offset, dither, align, noise: _ } => {
-            json!({"gradient": {
+        photocraft_doc::Fill::Gradient { stops, angle, scale, style, reverse, opacity_stops, midpoints, offset, dither, align, noise } => {
+            let mut g = json!({
                 "stops": stops.iter().map(|(t, c)| json!([t, c])).collect::<Vec<_>>(),
                 "angle": angle, "scale": scale * 100.0, "style": format!("{style:?}").to_ascii_lowercase(), "reverse": reverse,
                 "opacityStops": opacity_stops, "midpoints": midpoints, "offset": [offset.0, offset.1], "dither": dither, "align": align,
-            }})
+            });
+            // Pigment: a noise gradient keeps its settings (P3); the engine bakes its stops.
+            if let Some(n) = noise {
+                g["noise"] = n.to_json();
+            }
+            json!({"gradient": g})
         }
         p @ photocraft_doc::Fill::Pattern { .. } => crate::shape_pattern_ui::pattern_param(p),
         other => json!(color_of(other)),
@@ -93,9 +98,14 @@ pub(crate) fn gradient_fill(preview: &GradientPreview, base: &photocraft_doc::Fi
     match base {
         photocraft_doc::Fill::Gradient { .. } => {
             let mut merged = base.clone();
-            if let photocraft_doc::Fill::Gradient { stops: kept, reverse, .. } = &mut merged {
+            let edited = gradient_preview(base).stops != preview.stops;
+            if let photocraft_doc::Fill::Gradient { stops: kept, reverse, noise, .. } = &mut merged {
                 *kept = stops;
                 *reverse = preview.reverse;
+                // Pigment: new stops make a noise gradient solid (P3).
+                if edited {
+                    *noise = None;
+                }
             }
             merged
         }

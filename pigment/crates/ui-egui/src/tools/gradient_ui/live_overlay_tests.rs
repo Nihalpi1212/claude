@@ -69,3 +69,27 @@ fn a_live_handle_or_stop_drag_is_one_fill_step_and_shows_before_release() {
     let moved = g["stops"][1][0].as_f64().unwrap();
     assert!(moved < 0.4, "the stop followed the pointer toward the start: {g}");
 }
+
+#[test]
+fn a_handle_drag_on_a_noise_fill_moves_the_line_and_keeps_the_noise() {
+    // Hunt P-01: the drag sent the fill's baked stops back, which made the noise fill solid, and an HSB bake over
+    // 1024 stops was refused.
+    let mut app = app_with_fill_layer();
+    app.run(cmds::SET, json!({"noise": {"model": "hsb", "roughness": 100, "seed": 2}})).unwrap();
+    let noise = get(&mut app)["noise"].clone();
+    assert_eq!(noise["seed"], 2);
+    let m = Modifiers::NONE;
+    for _ in 0..60 {
+        frame(&mut app);
+    }
+    let before = past(&app);
+    press(&mut app, [180.0, 60.0], m);
+    move_to(&mut app, [165.0, 80.0], m);
+    move_to(&mut app, [150.0, 100.0], m);
+    release(&mut app, [150.0, 100.0], m);
+    assert!(!app.ui.status_error, "{}", app.ui.status);
+    let g = get(&mut app);
+    assert!((g["to"][0].as_f64().unwrap() - 150.0).abs() < 1e-3 && (g["to"][1].as_f64().unwrap() - 100.0).abs() < 1e-3, "the line moved");
+    assert_eq!(g["noise"], noise, "the fill is still the noise gradient");
+    assert_eq!(past(&app), before + 1);
+}
