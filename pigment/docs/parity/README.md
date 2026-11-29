@@ -169,9 +169,9 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Show › Smart Guides: equal spacing | Done | Done in 0.6: a moved layer snaps to equal gaps (after, before or between two layers) and the gaps show labelled | B9 |
 | Blur Gallery: Effects (Bokeh), Motion Effects, Noise | Partial | Done in 0.6: Light Bokeh, Bokeh Color and Light Range; Strobe Strength, Flashes and Flash Duration; Uniform, Gaussian or Grain noise with Amount, Size, Roughness, Color, Highlights and Monochromatic | B10 |
 | Blur Gallery: Path Blur | Partial | Done in 0.6: paths drawn and edited on the image (points, curve handles, corners, several paths), End Point Speed arrows, Edit Blur Shapes, Centered Blur and Basic Blur or Rear Sync Flash | B11 |
-| Lens Correction: tools | Partial | Missing | B12 |
-| Lens Correction: Custom tab (Fix Green/Magenta Fringe) | Done | Partial | B12 |
-| Lens Correction: Preview, Show Grid, grid size and colour | Done | Partial: no grid | B12 |
+| Lens Correction: tools | Partial | Done in 0.6: a Lens Correction workspace with Remove Distortion, Straighten, Move Grid, Hand and Zoom on the preview | B12 |
+| Lens Correction: Custom tab (Fix Green/Magenta Fringe) | Done | Done in 0.6: Auto Correction and Custom tabs, with Fix Green/Magenta Fringe beside Red/Cyan and Blue/Yellow | B12 |
+| Lens Correction: Preview, Show Grid, grid size and colour | Done | Done in 0.6: Preview, Show Grid, Size (8–512 px) and Color under the preview, the grid remembered between opens | B12 |
 | Sharpen: Shake Reduction | Approximate | Missing | B13 |
 | Focus Area: View modes | Partial | Missing | B14 |
 | Focus Area: parameters and output | Approximate | Partial: In-Focus Range and Image Noise Level only | B14 |

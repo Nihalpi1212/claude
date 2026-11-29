@@ -7,7 +7,6 @@ use craft::behavior::kurbo::Point;
 use craft::behavior::{CancelReason, Cursor, PaintedCursor};
 use craft::ui::canvas::{CanvasTool, ToolAction, ToolContext, ToolPath, ToolPointer};
 use craft::ui::primitives::{Draw, PaintShape, StrokeWidth};
-use craft::ui::style::DataColor;
 
 /// A Straighten line shorter than this many screen points does nothing (Wide Angle's dead zone).
 const DRAG_MINIMUM: f32 = 6.0;
@@ -196,9 +195,10 @@ impl CanvasTool for StraightenTool {
     }
 
     fn paint(&self, draw: &Draw<'_>, cx: &ToolContext<'_>) {
-        let (Some([a, b]), Some(space)) = (self.drag, cx.space()) else { return };
+        // The theme's colour for a draft line on the canvas.
+        let (Some([a, b]), Some(space), Some(style)) = (self.drag, cx.space(), cx.style()) else { return };
         let (a, b) = (space.view.to_screen(a), space.view.to_screen(b));
-        draw.stroke(&PaintShape::Path(vec![a, b]), StrokeWidth::Medium, DataColor::new(egui::Color32::from_rgb(0, 160, 255)));
+        draw.stroke(&PaintShape::Path(vec![a, b]), StrokeWidth::Medium, style.color(style.tokens.color.overlay.line));
     }
 
     fn cursor(&self, _: &ToolContext<'_>) -> Cursor {

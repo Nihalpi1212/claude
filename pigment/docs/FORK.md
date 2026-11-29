@@ -1805,6 +1805,46 @@ parameter dialog"), and the framework's Blur Gallery pins have no Path kind.
 | `crates/ui-egui/src/dialogs/filter_preview_ui.rs` | `locator`: not for Path Blur (the image is the overlay's) |
 | `crates/ui-egui/src/dialogs/filter_dialog.rs` | `scale_preview_params`: `path_blur_ui::scale_for_proxy` beside B10's |
 
+### Lens Correction: the workspace, its tools, Fix Green/Magenta Fringe and the grid
+
+PORTS-B B12 (rows 25, 26, 27). Upstream's Filter › Lens Correction… was the generic parameter dialog, without
+Fix Green/Magenta Fringe or a grid, and the framework has no Lens Correction workspace, so Pigment builds its own
+`FullWindowWorkspace` from the framework's parts (the shell, `ToolRail`, `FullWindowCanvas` with `HandTool`/`ZoomTool`,
+`CanvasGrid`, `TabStrip`, `SliderField`, `Swatch`).
+- **The workspace** (`crates/ui-egui/src/dialogs/lens_correction_ui.rs` and `lens_correction_ui/{workspace,tools}.rs`,
+  new; tests in `lens_correction_ui/tests.rs`): the tool strip (Remove Distortion D, Straighten A, Move Grid M, Hand H,
+  Zoom Z: `LensCommands`, scope `pigmentLensCorrection`), the zoom bar and the corrected preview of the layer's proxy
+  (≤ 800 px, corrected by a preview job with the fields through `lens_cmds::lens_params`), the bar under it (Preview,
+  Show Grid, Size 8–512 px, Color, which opens the app's colour picker), and the Auto Correction / Custom tabs with
+  OK and Cancel. Remove Distortion: a drag toward the centre pinches (positive), away bulges (negative), ±100 over
+  half the preview's diagonal. Straighten: the drawn line turns `angle` by `lens::straighten_angle` in document
+  pixels. Move Grid: offsets the grid from the image centre. OK runs `filter.lensCorrection` with the fields, one
+  history step; the menu (⇧⌘R) opens the workspace only for a call without params, so scripts, MCP and Actions run
+  the command as before. Automation reads and sets every field, `grid`, `gridSize`, `gridColor`, `gridOffset`,
+  `preview`, `tab` and a `straighten` line through `ui.dialog` / `workspace_ui`.
+- **The grid** is a view setting, kept in `Preferences.dialogs["lensCorrection"]` (`{grid, gridSize, gridColor}`,
+  the JavaScript Pigment's `settings.lensCorrection` defaults: off, 64, `#808080`), saved on every close; never in
+  the document.
+- **Fix Green/Magenta Fringe** (`crates/algo/src/lens.rs`, `crates/engine/src/cmd/lens_cmds.rs`):
+  `LensCorrection.green_magenta` (−100..100, default 0), green staying the reference channel, so it scales red and
+  blue together against green (`ca_r` and `ca_b` each `- gm × 4e-5`: G/M +50 is R/C +50 with B/Y +50). The command
+  takes `"greenMagenta"`, kept in smart filters and the journal. PSD: no Lens Correction smart-filter mapping exists
+  in the tree, so the key is Pigment-native (in `.pigment` smart filters); Photoshop's descriptor key is still to be
+  checked against a sample (PORTS-B section 5, item 5).
+- **Waiting on craft-libs** (nothing blocks the rows): the framework's icon set has no Remove Distortion or
+  Straighten glyph, so the strip shows `target` and `ruler` in their place; and the workspace could move into
+  craft-imaging beside Adaptive Wide Angle's, so upstream shares it. Both are requests in
+  `planpc/build/PKG-port-B12.md` ("For the project's owner").
+
+| Upstream file | Hook |
+|---|---|
+| `crates/algo/src/lens.rs` | the `green_magenta` field and default; `- lc.green_magenta * 4e-5` on `ca_r` and `ca_b`; the `lens_green_magenta_tests` module line |
+| `crates/engine/src/cmd/lens_cmds.rs` | `green_magenta` in `lens_params`; `"greenMagenta":-100..100=0` in `LENS_DOC`; the `lens_green_magenta_tests` module line |
+| `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod lens_correction_ui;` and `lens_correction_ui::take` in `TAKERS` after `wide_angle_ui::take` |
+| `crates/ui-egui/src/menus/invoke.rs` | `lens_correction_ui::menu(app, ctx, id, params)` after `wide_angle_ui::menu` |
+| `crates/ui-egui/src/control/dialogs.rs` | `(lens_cmds::LENS, lens_correction_ui::describe)` in `DESCRIBE` |
+| `crates/ui-egui/src/lib.rs`, `app.rs` | `PhotocraftApp::lens_correction: Option<dialogs::lens_correction_ui::LensApp>` and `lens_correction: None` |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):
