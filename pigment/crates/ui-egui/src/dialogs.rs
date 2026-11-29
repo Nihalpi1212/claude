@@ -809,8 +809,8 @@ pub(crate) mod migrate_presets_ui;
 pub(crate) mod pattern_fill_ui;
 pub mod preset_group_prompt;
 // Pigment: Preset Manager for every kind (P1a)
-pub(crate) mod lens_correction_ui;
 pub(crate) mod focus_area_ui; // Pigment: Select › Focus Area (B14)
+pub(crate) mod lens_correction_ui;
 pub mod missing_fonts_ui; // Pigment (B7)
 pub mod paragraph_size_ui; // Pigment (B6)
 pub mod preset_manager_ui;

@@ -1,3 +1,4 @@
+use craft::ui::dialog::StackDialog as _;
 use craft::ui::patterns::form_dialogs::HostedParamDialog;
 use egui::vec2;
 use egui_kittest::Harness;

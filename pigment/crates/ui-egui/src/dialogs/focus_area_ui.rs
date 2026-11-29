@@ -19,8 +19,8 @@
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use craft::imaging::ui::mask_view::{MaskViewChange, MaskViewMode, MaskViewRecipe, MaskViewState};
 use craft::imaging::ui::SelectionOverlay;
+use craft::imaging::ui::mask_view::{MaskViewChange, MaskViewMode, MaskViewRecipe, MaskViewState};
 use craft::ui::contract::Bind;
 use craft::ui::dialog::DialogId;
 use craft::ui::patterns::form_dialogs::{DialogFields, HostedParamDialog, Param, ParamDialog, ParamKind, ParamResult};
@@ -92,7 +92,9 @@ struct Shown {
 
 /// The dialog's rows. `outputs` are the Output To values the active layer allows.
 fn rows(outputs: &[&str]) -> Vec<Param> {
-    let choice = |items: &[(&str, &str)]| items.iter().map(|(k, l)| (k.to_string(), Label::from(tl!(l)))).collect();
+    fn choice(items: &'static [(&'static str, &'static str)]) -> Vec<(String, Label)> {
+        items.iter().map(|(k, l)| (k.to_string(), Label::from(tl!(l)))).collect()
+    }
     let disabled: Vec<&str> = OUTPUTS.iter().map(|(k, _)| *k).filter(|k| !outputs.contains(k)).collect();
     vec![
         Param::new("view", tl!("View:"), ParamKind::choice(choice(&VIEWS), Some(DEFAULT_VIEW.into()))),
@@ -134,8 +136,9 @@ pub fn open(app: &mut PhotocraftApp) -> Result<DialogId, String> {
     let button = Label::from(tl!("Select and Mask…"));
     let dialog = open_param(app, COMMAND, DialogFields::new(), held, move |fields| {
         let line = shared.lock().ok().and_then(|n| n.clone());
-        let dialog =
-            ParamDialog::new(COMMAND, title.clone(), rows.clone()).values(Bind::bound(fields)).extra_buttons(vec![(SELECT_AND_MASK.to_owned(), button.clone())]);
+        let dialog = ParamDialog::new(COMMAND, title.clone(), rows.clone())
+            .values(Bind::bound(fields))
+            .extra_buttons(vec![(SELECT_AND_MASK.to_owned(), button.clone())]);
         match line {
             Some(line) => dialog.footer_note(Label::from(line)),
             None => dialog,
@@ -211,8 +214,9 @@ fn refresh(app: &mut PhotocraftApp) -> Option<()> {
     p["output"] = json!("selection");
     let preview = match compute(&doc, layer, &p) {
         Ok((coverage, range, noise)) => {
+            let (r, n) = (format!("{:.2}", range * 100.0), format!("{:.2}", noise * 100.0));
             let line = match &coverage {
-                Some(_) => crate::i18n::fmt(tl!("In-focus area found at range {range} and noise {noise}"), &[("range", &format!("{:.2}", range * 100.0)), ("noise", &format!("{:.2}", noise * 100.0))]),
+                Some(_) => crate::i18n::fmt(tl!("In-focus area found at range {range} and noise {noise}"), &[("range", r.as_str()), ("noise", n.as_str())]),
                 None => tl!("Nothing is in focus at this range").to_string(),
             };
             set_note(app, Some(line));
@@ -284,10 +288,13 @@ fn upsample(sel: &Surface, k: u32, proxy: [u32; 2], size: [u32; 2]) -> Surface {
     let mut out = Surface::with_default(PixelFormat::GRAY8, &[outside]);
     let k = k as i32;
     let content = sel.content_bounds();
-    let area = if outside > 0.0 || content.is_empty() {
-        if outside > 0.0 { canvas } else { return out }
+    let area = if outside > 0.0 {
+        canvas
+    } else if content.is_empty() {
+        return out;
     } else {
-        Rect::new(content.x0.saturating_mul(k) - k, content.y0.saturating_mul(k) - k, content.x1.saturating_mul(k) + k, content.y1.saturating_mul(k) + k).intersect(&canvas)
+        Rect::new(content.x0.saturating_mul(k) - k, content.y0.saturating_mul(k) - k, content.x1.saturating_mul(k) + k, content.y1.saturating_mul(k) + k)
+            .intersect(&canvas)
     };
     let kf = k as f32;
     let at = |x: usize, y: usize| src.get(y.min(ph - 1) * pw + x.min(pw - 1)).copied().unwrap_or(outside);
