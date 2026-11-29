@@ -88,9 +88,14 @@ pub(crate) fn search_rect(area: Rect, domain: Rect, bounds: f32) -> Rect {
     area.intersect(&domain).inflate(shake::trace_bounds(bounds).ceil() as i32).intersect(&domain)
 }
 
+/// Where the context's memory keeps the last estimate.
+fn cache_id() -> egui::Id {
+    egui::Id::unique("pigment-shake-trace")
+}
+
 /// The trace for `bounds` px: from the context's memory, or estimated now.
 fn trace(ctx: &egui::Context, t: &Target, bounds: f32) -> Option<ShakeKernel> {
-    let id = egui::Id::new("pigment-shake-trace");
+    let id = cache_id();
     let key = (t.key, shake::trace_bounds(bounds).to_bits());
     if let Some(c) = ctx.data(|d| d.get_temp::<Cached>(id)).filter(|c| c.key == key) {
         return c.trace;
@@ -120,21 +125,22 @@ fn trace_row(t: Target) -> Param {
         let bounds = fields.number("traceBounds").filter(|v| v.is_finite()).unwrap_or(41.0) as f32;
         let found = trace(ui.ctx(), &t, bounds);
         let tokens = Tokens::get(ui.ctx());
-        let response = ui
-            .vertical(|ui| {
-                let (r, _) = ui.allocate_exact_size(vec2(SIDE, SIDE), egui::Sense::hover());
-                ui.painter().rect_filled(r, tokens.radius_sm, Color32::BLACK);
-                if let Some(k) = &found {
-                    let texture = TextureCache::texture_with(ui.ctx(), ("pigment-shake-trace", k.size, k.length.to_bits(), k.angle.to_bits()), TextureOptions::NEAREST, || {
-                        kernel_image(k)
-                    });
-                    let uv = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                    ui.painter().image(texture, r.shrink(4.0), uv, Color32::WHITE);
-                }
-                Text::new(caption(found.as_ref())).role(TypeRole::Label).shade(Shade::Muted).show(ui);
-            })
-            .response;
-        response
+        ui.vertical(|ui| {
+            let (r, _) = ui.allocate_exact_size(vec2(SIDE, SIDE), egui::Sense::hover());
+            ui.painter().rect_filled(r, tokens.radius_sm, Color32::BLACK);
+            if let Some(k) = &found {
+                let texture = TextureCache::texture_with(
+                    ui.ctx(),
+                    ("pigment-shake-trace", k.size, k.length.to_bits(), k.angle.to_bits()),
+                    TextureOptions::NEAREST,
+                    || kernel_image(k),
+                );
+                let uv = egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                ui.painter().image(texture, r.shrink(4.0), uv, Color32::WHITE);
+            }
+            Text::new(caption(found.as_ref())).role(TypeRole::Label).shade(Shade::Muted).show(ui);
+        })
+        .response
     })
 }
 

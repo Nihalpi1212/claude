@@ -44,7 +44,7 @@ const PLACE_AFTER: &[(&str, &str)] = &[
     ("view.rotateRight", "view.rotateLeft"),
     ("view.resetView", "view.rotateRight"),
     ("filter.other.colorToAlpha", "filter.other.offset"),
-    ("select.similarLayers", "select.deselectLayers"), // Pigment: Select › Similar Layers
+    ("select.similarLayers", "select.deselectLayers"),               // Pigment: Select › Similar Layers
     ("filter.sharpen.shakeReduction", "filter.sharpen.sharpenMore"), // Pigment: Shake Reduction (B13)
 ];
 

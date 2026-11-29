@@ -172,7 +172,7 @@ the entry is now. Where Pigment 0.5.0 has PhotoCraft's status, the column names 
 | Lens Correction: tools | Partial | Done in 0.6: a Lens Correction workspace with Remove Distortion, Straighten, Move Grid, Hand and Zoom on the preview | B12 |
 | Lens Correction: Custom tab (Fix Green/Magenta Fringe) | Done | Done in 0.6: Auto Correction and Custom tabs, with Fix Green/Magenta Fringe beside Red/Cyan and Blue/Yellow | B12 |
 | Lens Correction: Preview, Show Grid, grid size and colour | Done | Done in 0.6: Preview, Show Grid, Size (8–512 px) and Color under the preview, the grid remembered between opens | B12 |
-| Sharpen: Shake Reduction | Approximate | Missing | B13 |
+| Sharpen: Shake Reduction | Approximate | Done in 0.6: Blur Trace Bounds, Source Noise (Auto, Low, Medium, High), Smoothing and Artifact Suppression, a Blur Trace preview, and up to 8 trace regions for scripts; no Detail loupe and no region rectangles on the canvas | B13 |
 | Focus Area: View modes | Partial | Missing | B14 |
 | Focus Area: parameters and output | Approximate | Partial: In-Focus Range and Image Noise Level only | B14 |
 | Select and Mask: Object Aware | Approximate | Partial: Color Aware only | B14 |

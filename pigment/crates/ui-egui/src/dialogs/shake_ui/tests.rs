@@ -72,7 +72,7 @@ fn app(shake: i32) -> Box<PhotocraftApp> {
     app
 }
 
-fn rows(app: &mut PhotocraftApp) -> Vec<Param> {
+fn dialog_rows(app: &mut PhotocraftApp) -> Vec<Param> {
     let spec = photocraft_engine::commands::find(COMMAND).unwrap();
     crate::filter_dialog::params(app, COMMAND, spec.params)
 }
@@ -80,20 +80,20 @@ fn rows(app: &mut PhotocraftApp) -> Vec<Param> {
 #[test]
 fn the_dialog_shows_photoshops_four_rows_and_the_trace() {
     let mut app = app(15);
-    let rows = rows(&mut app);
+    let rows = dialog_rows(&mut app);
     let keys: Vec<&str> = rows.iter().map(|p| p.key.as_str()).collect();
     assert_eq!(keys, ["traceBounds", "sourceNoise", "smoothing", "artifactSuppression", TRACE]);
     let labels: Vec<&str> = rows.iter().map(|p| p.label.as_str()).collect();
     assert_eq!(labels, ["Blur Trace Bounds", "Source Noise", "Smoothing", "Artifact Suppression", "Blur Trace"]);
     let ParamKind::Range { min, max, default, .. } = rows[0].kind else { panic!("a slider: {:?}", rows[0].kind) };
     assert_eq!((min, max, default), (10.0, 199.0, 41.0));
-    let ParamKind::Choice { options, default } = &rows[1].kind else { panic!("a menu: {:?}", rows[1].kind) };
+    let ParamKind::Choice { options, default, .. } = &rows[1].kind else { panic!("a menu: {:?}", rows[1].kind) };
     let names: Vec<&str> = options.iter().map(|(_, l)| l.as_str()).collect();
     assert_eq!(names, ["Auto", "Low", "Medium", "High"]);
     assert_eq!(default.as_deref(), Some("auto"));
     // Without a document there is nothing to estimate: no trace row.
     let mut empty = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
-    assert!(!rows(&mut empty).iter().any(|p| p.key == TRACE));
+    assert!(!dialog_rows(&mut empty).iter().any(|p| p.key == TRACE));
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn the_trace_row_shows_the_estimate_and_keeps_it() {
     assert_eq!(img.size, [k.size, k.size]);
     assert!(img.pixels.iter().any(|p| p.r() == 255), "the peak is white");
     // The same source and bounds come from the context's memory; new bounds estimate again.
-    let cached: Cached = ctx.data(|d| d.get_temp(egui::Id::new("pigment-shake-trace"))).unwrap();
+    let cached: Cached = ctx.data(|d| d.get_temp(cache_id())).unwrap();
     assert_eq!(cached.key, (t.key, 41.0f32.to_bits()));
     assert!(trace(&ctx, &t, 12.0).is_none(), "12 px bounds cannot hold a 15 px trace");
     // A sharp layer has no trace, and says the filter leaves it alone.
@@ -138,6 +138,12 @@ fn ok_runs_the_filter_with_the_dialogs_values() {
     let before = app.session.active().unwrap().history.past_len();
     let ctx = app.ctx().clone();
     let id = crate::filter_dialog::open(&mut app, COMMAND).unwrap();
+    // A real frame draws the dialog, and with it the Blur Trace row's estimate.
+    crate::canvas::testing::frame(&mut app);
+    crate::canvas::testing::frame(&mut app);
+    let drawn: Option<Cached> = app.ctx().data(|d| d.get_temp(cache_id()));
+    let drawn = drawn.expect("the Blur Trace row ran in the dialog's pass");
+    assert!(drawn.trace.as_ref().is_some_and(|k| (k.length - 15.0).abs() <= 2.0), "the row shows the 15 px trace");
     for (field, value) in [("traceBounds", json!(30)), ("sourceNoise", json!("medium")), ("smoothing", json!(10))] {
         let (request, _reply) = crate::control::ControlRequest::new("ui.dialog.set", json!({"dialog": id, "field": field, "value": value}));
         let crate::control::Reply::Done(v) = crate::control::handle(&mut app, &ctx, &request) else { panic!("ui.dialog.set answers at once") };

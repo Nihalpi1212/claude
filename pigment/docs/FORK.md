@@ -1845,6 +1845,44 @@ Fix Green/Magenta Fringe or a grid, and the framework has no Lens Correction wor
 | `crates/ui-egui/src/control/dialogs.rs` | `(lens_cmds::LENS, lens_correction_ui::describe)` in `DESCRIBE` |
 | `crates/ui-egui/src/lib.rs`, `app.rs` | `PhotocraftApp::lens_correction: Option<dialogs::lens_correction_ui::LensApp>` and `lens_correction: None` |
 
+### Filter › Sharpen › Shake Reduction
+
+PORTS-B B13 (row 28). Upstream has no Shake Reduction (Adobe dropped it from current Photoshop, so the Photoshop 2026
+catalogue in `menu_catalog.rs` does not list it); the JavaScript Pigment had it, so Pigment ports it.
+- **The algorithm** (`crates/algo/src/sharpen/shake.rs`, new; tests in `sharpen/shake/tests.rs`), ported from the JS
+  `estimateShakeKernel`, `noiseConstant` and `wienerDeconvolve`: the trace is estimated once per apply from the
+  cepstrum of the three sharpest tiles (≤ 512 px) of the luma, in the area grown by the Blur Trace Bounds; a spike
+  must be 6 MADs clear of the median, lead the runner-up by 1.35 and the gradients must be 1.6× anisotropic, else
+  nothing is changed. Each colour channel is deconvolved with a constrained-least-squares Wiener filter in tiles whose
+  pad follows the filter's reach (`1.4 × kernel / √K` px, at most a 2048 px FFT), so a tile matches a whole-image run
+  within 1/255; Smoothing is a bilateral pass, Artifact Suppression fades the result where the original is flat.
+  Trace regions (Photoshop's Advanced mode, at most 8) each get their own trace and blend by inverse squared
+  distance. Alpha and transparent pixels are untouched; the selection mixes as for every filter.
+  `FilterParams::ShakeReduction(ShakeOptions)` is a checked whole-domain filter (`checked_native_filter`).
+- **The command** (`crates/engine/src/cmd/shake_cmds.rs`, new; tests in `shake_cmds/tests.rs`):
+  `filter.sharpen.shakeReduction` `{"traceBounds":10..199=41,"sourceNoise":"auto|low|medium|high"="auto",
+  "smoothing":0..100=30,"artifactSuppression":0..100=30,"regions":json}`, in Filter › Sharpen after Sharpen More
+  (Photoshop listed it first; the menu builder places only after an item). New calls are validated (`BadParams`);
+  stored smart filters decode tolerantly and clamp. One journaled history step through `filters::run_filter`; on a
+  smart object a smart filter with Pigment's own JSON params (no PSD smart-filter mapping exists for it).
+- **The dialog** (`crates/ui-egui/src/dialogs/shake_ui.rs`, new; tests in `shake_ui/tests.rs`): the generic filter
+  dialog from the notation, with Photoshop's labels, Blur Trace Bounds in px, and a Blur Trace row showing the trace
+  the filter would find (an image of the kernel, its length and angle, or "No blur trace found"), cached in the
+  context's memory by document, revision, layer and bounds. Previewed at full resolution.
+- **Not built**: the Detail loupe (dropped by PORTS-B) and the trace region rectangles on the canvas (regions are
+  set by scripts, MCP and Actions through `regions`).
+
+| Upstream file | Hook |
+|---|---|
+| `crates/algo/src/sharpen.rs` | `pub mod shake;` |
+| `crates/algo/src/lib.rs` | `pub use sharpen::shake;`; the `ShakeReduction` variant; its arms in `halo` (`Halo::Bounds`), `label`, `kernel` (`src.crop(out)`, unreachable) and `checked_native_filter`; `shake::extra_bytes` added in `working_bytes` |
+| `crates/engine/src/cmd.rs` | `pub mod shake_cmds;` and `v.extend(shake_cmds::specs());` |
+| `crates/engine/src/filters_ext.rs` | `params_for`: `.or_else(\|\| crate::cmd::shake_cmds::params_for(id, p))` on the `None` arm |
+| `crates/ui-egui/src/dialogs.rs` | `pub(crate) mod shake_ui;` |
+| `crates/ui-egui/src/dialogs/filter_dialog/rows.rs` | `custom_rows`: the `shake_ui::COMMAND => shake_ui::rows(app, params)` arm |
+| `crates/ui-egui/src/dialogs/filter_dialog.rs` | `"filter.sharpen.shakeReduction"` in `FULL_RESOLUTION_PREVIEW` |
+| `crates/ui-egui/src/menus/items.rs` | `("filter.sharpen.shakeReduction", "filter.sharpen.sharpenMore")` in `PLACE_AFTER` |
+
 ## Keeping the rebrand: `scripts/pigment-rebrand.py`
 
 Most of the rebrand is mechanical and done by [`scripts/pigment-rebrand.py`](../scripts/pigment-rebrand.py):
