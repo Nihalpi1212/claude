@@ -166,7 +166,7 @@ Docs: `docs/FORK.md` (new section) and `docs/parity/README.md` (row 170 now "Don
   - the proxy scales `noiseSize` only;
   - `ui.dialog.set` of noiseAmount, noiseType and bokehLight reaches `command_params`, and OK journals
     `filter.blurGallery.irisBlur` with them.
-  - Targeted gallery_fx, blur_pins and filter_dialog tests: 70 passed. Whole interface suite: UI_FULL_PLACEHOLDER
+  - Targeted gallery_fx, blur_pins and filter_dialog tests: 70 passed. Whole interface suite (nextest `-j 3 --lib --bins --tests`): 3894 passed, 6 skipped, **1 failed**: `it ai_assistant::adjustments_and_filters_are_clamped_and_take_json_text` ("not enough working memory" for a radius-99999 Gaussian Blur while other tests ran beside it). Run alone it passes; it has nothing to do with this package.
 
 ## Checks (the brief's variables, TMPDIR=/dev/shm/pt, CRAFT_I18N_DIR and CRAFT_FONTS_DIR as CI)
 
@@ -194,7 +194,10 @@ Docs: `docs/FORK.md` (new section) and `docs/parity/README.md` (row 170 now "Don
 
 ## Commits
 
-COMMITS_PLACEHOLDER
+All pushed. CI was not waited for on the last push.
+- `67eb1b4` Pigment Blur Gallery Effects, Motion Effects and Noise (B10), algo
+- `013f175` Pigment Blur Gallery effect keys (B10), engine
+- `3d64979` Pigment Blur Gallery Effects, Motion Effects and Noise (B10), interface and docs
 
 ## For the next packages
 
