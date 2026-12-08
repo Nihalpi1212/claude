@@ -1,0 +1,7 @@
+node_modules/
+engine/live/out/
+ios/*.xcodeproj
+ios/build/
+ios/DerivedData/
+xcuserdata/
+*.ipa

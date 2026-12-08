@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Stand-in page</title>
+<script>var ytInitialData = '{"contents":{"sectionListRenderer":{"contents":[{"reelShelfRenderer":{"items":[]}},{"adSlotRenderer":{}}]}}}';
+var ytInitialPlayerResponse = {"playabilityStatus":{"status":"OK"},"videoDetails":{"videoId":"abc"},"streamingData":{"adaptiveFormats":[{"itag":1}]},"adPlacements":[{"adPlacementRenderer":{"config":{"adPlacementConfig":{"kind":"AD_PLACEMENT_KIND_START"}},"renderer":{"adBreakServiceRenderer":{}}}}],"playerAds":[{}]};
+window.ytcfg = { get: function (k) { return k === 'EXPERIMENT_FLAGS' ? { mweb_pip: true } : (k === 'INNERTUBE_CONTEXT' ? { client: { clientName: 'MWEB' } } : k); } };
+document.addEventListener('visibilitychange', function () { return 1; });</script></head>
+<body><ytm-app><ytm-mobile-topbar-renderer>top</ytm-mobile-topbar-renderer>
+<div id="player-container-id"><div class="html5-video-player"><video playsinline></video><button aria-label="Play">p</button></div></div>
+<ytm-reel-shelf-renderer><a href="/shorts/abcdefgh123">s</a></ytm-reel-shelf-renderer>
+<a href="/watch?v=abc">w</a>
+<ytm-pivot-bar-renderer><ytm-pivot-bar-item-renderer><div class="pivot-bar-item-tab pivot-shorts">Shorts</div></ytm-pivot-bar-item-renderer></ytm-pivot-bar-renderer>
+</ytm-app></body></html>
