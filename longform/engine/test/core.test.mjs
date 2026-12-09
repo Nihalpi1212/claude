@@ -268,6 +268,34 @@ test('odd input does no harm', () => {
 
 // ---- Responses as text
 
+test('a walk that fails half way says so, and leaves every list whole', () => {
+  const unreadable = () => ({
+    get itemSectionRenderer() {
+      throw new Error('not readable');
+    },
+  });
+  const data = {
+    contents: [
+      { itemSectionRenderer: { contents: [{ adSlotRenderer: {} }, video('a')] } },
+      unreadable(),
+      { itemSectionRenderer: { contents: [{ reelShelfRenderer: { items: [] } }] } },
+    ],
+  };
+  const removed = core.pruneTree(data, BOTH);
+  assert.equal(removed.error, 'not readable');
+  assert.equal(removed.ads, 1, 'what came before the failure was removed');
+  assert.equal(data.contents.length, 3, 'what came after it is still there');
+  assert.deepEqual(ids(data.contents[0].itemSectionRenderer.contents), ['a']);
+
+  // An item had already been removed from the very list the failure happened in.
+  const list = [{ adSlotRenderer: {} }, video('b'), unreadable(), video('c'), shortsLockup('s')];
+  const again = core.pruneTree(list, BOTH);
+  assert.equal(again.error, 'not readable');
+  assert.equal(list.length, 4, 'one item gone, none twice, none lost');
+  assert.deepEqual(ids(list), ['b', 'c']);
+  assert.ok(list[3].shortsLockupViewModel, 'the items after the failure were not looked at');
+});
+
 test('the watch page response keeps its shape: parts separated by a line break', () => {
   const player = pad({ responseContext: {}, playerResponse: { playabilityStatus: { status: 'OK' }, adPlacements: [{}], playerAds: [{}], videoDetails: { videoId: 'v' } } });
   const next = pad({ responseContext: {}, watchNextResponse: { contents: { results: [
@@ -393,3 +421,45 @@ test('the code keeps to what Safari on iOS 16 understands', () => {
 function pick(removed) {
   return { ads: removed.ads, shorts: removed.shorts };
 }
+
+test('a list of parts is split into its parts however its text is cut up', () => {
+  const parts = [
+    { a: 'x}]"\\', b: [1, { c: '[{' }], d: 'é"\\\\', e: ' ', f: {} },
+    { g: { h: { i: [[], [{}]] } }, j: 'a,\r\nb' },
+    { k: 'last' },
+  ];
+  const text = ' [' + parts.map((part) => JSON.stringify(part)).join(',\r\n') + ']\n';
+  // The same cuts on every run: a small generator of numbers, not Math.random.
+  let seed = 12345;
+  const next = (below) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % below;
+  };
+  for (let round = 0; round < 300; round++) {
+    const splitter = core.makeSplitter();
+    const pieces = [];
+    const size = round < 40 ? round + 1 : 0;
+    for (let at = 0; at < text.length;) {
+      const length = size || 1 + next(30);
+      pieces.push(...splitter.feed(text.slice(at, at + length)));
+      at += length;
+    }
+    assert.equal(splitter.held(), '');
+    assert.equal(pieces.map((piece) => piece.text).join(''), text, 'nothing is lost or added');
+    assert.deepEqual(pieces.filter((piece) => piece.part).map((piece) => JSON.parse(piece.text)), parts);
+    assert.equal(pieces.filter((piece) => !piece.part).map((piece) => piece.text).join(''), ' [,\r\n,\r\n]\n');
+  }
+});
+
+test('a part is handed on when it is complete, and not before', () => {
+  const splitter = core.makeSplitter();
+  assert.deepEqual(splitter.feed('[{"a":{"b":"}"'), [{ text: '[', part: false }]);
+  assert.equal(splitter.held(), '{"a":{"b":"}"');
+  assert.deepEqual(splitter.feed('}},\r\n{"c"'), [{ text: '{"a":{"b":"}"}}', part: true }, { text: ',\r\n', part: false }]);
+  assert.equal(splitter.held(), '{"c"');
+  assert.deepEqual(splitter.feed(':1}]'), [{ text: '{"c":1}', part: true }, { text: ']', part: false }]);
+  assert.equal(splitter.held(), '');
+  // Values that are not parts go through as they are.
+  assert.deepEqual(core.makeSplitter().feed('[1,"{",null]'), [{ text: '[1,"{",null]', part: false }]);
+  assert.deepEqual(core.makeSplitter().feed(''), []);
+});

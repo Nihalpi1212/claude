@@ -131,6 +131,7 @@ async function run() {
     request.send();
   });
   const other = await fetch('/other.json');
+  __seen.otherType = other.headers.get('content-type');
   __seen.other = await other.text();
   const missing = await fetch('/youtubei/v1/browse?prettyPrint=false', post);
   __seen.missingStatus = missing.status;

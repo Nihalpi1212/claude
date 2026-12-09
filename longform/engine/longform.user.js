@@ -325,31 +325,37 @@
       const before = array.length;
       let kept = 0;
       let lastKind = null;
-      for (let i = 0; i < before; i++) {
-        const element = array[i];
-        if (element && typeof element === 'object') {
-          if (Array.isArray(element)) {
-            walkArray(element, depth + 1);
-          } else {
-            let kind = classify(element);
-            if (!kind) {
-              walkObject(element, depth + 1);
-              kind = deadContainer(element);
-              if (kind) leaf = 'emptied section';
-            }
-            if (kind) {
-              removed[kind]++;
-              removed.names[leaf] = (removed.names[leaf] || 0) + 1;
-              lastKind = kind;
-              continue;
+      let i = 0;
+      try {
+        for (; i < before; i++) {
+          const element = array[i];
+          if (element && typeof element === 'object') {
+            if (Array.isArray(element)) {
+              walkArray(element, depth + 1);
+            } else {
+              let kind = classify(element);
+              if (!kind) {
+                walkObject(element, depth + 1);
+                kind = deadContainer(element);
+                if (kind) leaf = 'emptied section';
+              }
+              if (kind) {
+                removed[kind]++;
+                removed.names[leaf] = (removed.names[leaf] || 0) + 1;
+                lastKind = kind;
+                continue;
+              }
             }
           }
+          array[kept++] = element;
         }
-        array[kept++] = element;
-      }
-      if (kept !== before) {
-        array.length = kept;
-        if (kept === 0) emptied.set(array, lastKind);
+      } finally {
+        // After a failure the items not yet looked at stay, in order, so that the list is whole.
+        while (i < before) array[kept++] = array[i++];
+        if (kept !== before) {
+          array.length = kept;
+          if (kept === 0) emptied.set(array, lastKind);
+        }
       }
     }
 
@@ -379,7 +385,7 @@
 
   /**
    * Prunes a response that is still text. Returns null when nothing was removed, so the caller
-   * can hand the original on untouched; else `{ text, ads, shorts }`.
+   * can hand the original on untouched; else `{ text, ads, shorts, error }`.
    *
    * The text is written back in the shape it came in. The watch page's response is a list of
    * parts separated by a line break, which the page reads as it streams in.
@@ -403,7 +409,8 @@
     }
     if (!data || typeof data !== 'object') return null;
     const removed = pruneTree(data, options, memory);
-    if (!removed.ads && !removed.shorts) return null;
+    // A walk that stopped half way is reported even when it had removed nothing by then.
+    if (!removed.ads && !removed.shorts) return removed.error ? { text, ads: 0, shorts: 0, error: removed.error } : null;
     let out;
     if (Array.isArray(data)) {
       // A line break between tokens can only be a separator: inside a string it is escaped.
@@ -412,7 +419,63 @@
     } else {
       out = toJSON(data);
     }
-    return { text: prefix + out, ads: removed.ads, shorts: removed.shorts };
+    return { text: prefix + out, ads: removed.ads, shorts: removed.shorts, error: removed.error };
+  }
+
+  /**
+   * Finds the parts of a response that is a list of parts, while its text is still arriving.
+   * The watch page's response is such a list: the player's part first and the rest a moment
+   * later, and the page starts the video on the first without waiting for the second.
+   * `feed` takes the next piece of text and returns, in order, each part that is now complete
+   * (`part: true`) and the text between parts (`part: false`). Joined, they are the text fed.
+   */
+  function makeSplitter() {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let collecting = false;
+    let pending = '';
+    return {
+      feed(text) {
+        const out = [];
+        let plainFrom = 0;
+        let partFrom = collecting ? 0 : -1;
+        for (let i = 0; i < text.length; i++) {
+          const c = text.charCodeAt(i);
+          if (inString) {
+            if (escaped) escaped = false;
+            else if (c === 92) escaped = true;
+            else if (c === 34) inString = false;
+            continue;
+          }
+          if (c === 34) {
+            inString = true;
+          } else if (c === 123 || c === 91) {
+            depth++;
+            if (depth === 2 && !collecting) {
+              if (i > plainFrom) out.push({ text: text.slice(plainFrom, i), part: false });
+              collecting = true;
+              partFrom = i;
+            }
+          } else if (c === 125 || c === 93) {
+            depth--;
+            if (depth === 1 && collecting) {
+              out.push({ text: pending + text.slice(partFrom, i + 1), part: true });
+              pending = '';
+              collecting = false;
+              plainFrom = i + 1;
+            }
+          }
+        }
+        if (collecting) pending += text.slice(partFrom);
+        else if (plainFrom < text.length) out.push({ text: text.slice(plainFrom), part: false });
+        return out;
+      },
+      /** The beginning of a part that has not ended yet. */
+      held() {
+        return pending;
+      },
+    };
   }
 
   // ---- Style sheet
@@ -490,6 +553,7 @@
     pruneTree,
     pruneText,
     makeNeedle,
+    makeSplitter,
     styleSheet,
   };
 
@@ -669,6 +733,26 @@
       // The watch page reads its response as a stream, so removing things from the parsed
       // result would come too late. The response is read here in full, pruned, and handed on
       // as a new response that looks like the one that arrived.
+      /** A response with another body, that otherwise looks like the one that arrived. */
+      function withBody(response, body) {
+        const headers = new Headers(response.headers);
+        headers.delete('content-length');
+        headers.delete('content-encoding');
+        const replaced = new Response(body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+        for (const name of ['url', 'type', 'redirected']) {
+          try {
+            Object.defineProperty(replaced, name, { value: response[name], configurable: true });
+          } catch (error) {
+            // A difference in these does not stop the page reading the body.
+          }
+        }
+        return replaced;
+      }
+
       function replace(response) {
         if (!response || response.status !== 200) return response;
         let copy;
@@ -683,25 +767,114 @@
             const out = pruneText(text, prune, needle, memory);
             if (!out) return response;
             tally(out);
-            const headers = new Headers(response.headers);
-            headers.delete('content-length');
-            headers.delete('content-encoding');
-            const replaced = new Response(out.text, {
-              status: response.status,
-              statusText: response.statusText,
-              headers,
-            });
-            for (const name of ['url', 'type', 'redirected']) {
-              try {
-                Object.defineProperty(replaced, name, { value: response[name], configurable: true });
-              } catch (error) {
-                // A difference in these does not stop the page reading the body.
-              }
-            }
-            return replaced;
+            return withBody(response, out.text);
           })
           .catch(() => response);
       }
+
+      const canStream = typeof ReadableStream === 'function' && typeof TextDecoder === 'function' &&
+        typeof TextEncoder === 'function';
+
+      /**
+       * The same for the watch page's response, without making the page wait for all of it:
+       * each part is pruned and handed on as soon as it has arrived. Waiting for the whole
+       * response would delay the start of every video by the time its second part takes.
+       */
+      function replaceAsItArrives(response) {
+        if (!canStream || !response || response.status !== 200 || !response.body || response.bodyUsed) return replace(response);
+        let reader = null;
+        const decoder = new TextDecoder();
+        const encoder = new TextEncoder();
+        const splitter = makeSplitter();
+        // '' until the first character has been seen. Then 'parts' for a list of parts, 'whole'
+        // for anything else (pruned once it is complete), 'through' after a failure in here.
+        let mode = '';
+        let kept = '';
+
+        function pruned(text) {
+          try {
+            const out = pruneText(text, prune, needle, memory);
+            if (!out) return text;
+            tally(out);
+            return out.text;
+          } catch (error) {
+            return text;
+          }
+        }
+        function send(controller, text) {
+          if (!text) return false;
+          controller.enqueue(encoder.encode(text));
+          return true;
+        }
+        /** Takes the next piece of the response. True when something was handed on. */
+        function take(controller, text) {
+          if (!text) return false;
+          if (mode === 'through') return send(controller, text);
+          if (!mode) {
+            kept += text;
+            const first = /\S/.exec(kept);
+            if (!first) return false;
+            mode = first[0] === '[' ? 'parts' : 'whole';
+            if (mode === 'whole') return false;
+            text = kept;
+            kept = '';
+          } else if (mode === 'whole') {
+            kept += text;
+            return false;
+          }
+          const held = splitter.held();
+          let pieces;
+          try {
+            pieces = splitter.feed(text);
+          } catch (error) {
+            // Everything handed on so far is the response up to `held`. Go on unchanged.
+            mode = 'through';
+            return send(controller, held + text);
+          }
+          let sent = false;
+          for (const piece of pieces) {
+            if (send(controller, piece.part ? pruned(piece.text) : piece.text)) sent = true;
+          }
+          return sent;
+        }
+        function finish(controller) {
+          take(controller, decoder.decode());
+          if (mode === 'parts') send(controller, splitter.held());
+          else if (mode === 'whole') send(controller, pruned(kept));
+          else if (!mode) send(controller, kept);
+          controller.close();
+        }
+
+        const body = new ReadableStream({
+          pull(controller) {
+            // A pull that hands nothing on is not followed by another one, so this reads on
+            // until it has handed something on or the response has ended.
+            const next = () => reader.read().then((step) => {
+              if (step.done) {
+                finish(controller);
+                return undefined;
+              }
+              return take(controller, decoder.decode(step.value, { stream: true })) ? undefined : next();
+            });
+            return next();
+          },
+          cancel(reason) {
+            return reader.cancel(reason);
+          },
+        });
+        // The new response first, the original's reader second: if either cannot be had, the
+        // original is still whole and goes the slower way. Nothing reads before this returns.
+        try {
+          const replaced = withBody(response, body);
+          reader = response.body.getReader();
+          return replaced;
+        } catch (error) {
+          return replace(response);
+        }
+      }
+
+      // The call whose response arrives in parts.
+      const IN_PARTS = /\/youtubei\/v1\/get_watch(?:[/?]|$)/;
 
       window.fetch = new Proxy(nativeFetch, {
         apply(target, self, args) {
@@ -714,7 +887,7 @@
             url = '';
           }
           if (!API.test(url)) return promise;
-          return promise.then(replace);
+          return promise.then(IN_PARTS.test(url) ? replaceAsItArrives : replace);
         },
       });
     });

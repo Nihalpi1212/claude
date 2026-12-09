@@ -106,8 +106,10 @@ for (const name of wanted) {
       assert.ok(items[1].continuationItemRenderer);
       assert.deepEqual(got.searchMeta, {
         ok: true, status: 200, url: 'https://m.youtube.com/youtubei/v1/search?prettyPrint=false', type: 'basic', redirected: false,
-        contentType: 'application/json; charset=UTF-8',
+        // As this browser delivers it for a response the engine did not touch.
+        contentType: got.otherType,
       });
+      assert.match(got.otherType, /^application\/json/);
 
       // The bottom bar.
       assert.deepEqual(got.guide.items[0].pivotBarRenderer.items.map((item) => item.pivotBarItemRenderer.pivotIdentifier), ['FEwhat_to_watch', 'FElibrary']);
@@ -137,6 +139,125 @@ for (const name of wanted) {
       assert.ok(report['Ads removed'] >= 10, JSON.stringify(report));
       assert.ok(report['Shorts removed'] >= 8, JSON.stringify(report));
       assert.equal(report.Errors, undefined);
+    } finally {
+      await context.close();
+    }
+  });
+
+  // A response that arrives in pieces, the last of them only when the test says so. Runs before
+  // the engine, in the place of the network.
+  const IN_PIECES = `
+    window.__slow = { open: false, waiting: null, sent: 0, cancelled: false };
+    window.__slow.release = function () {
+      window.__slow.open = true;
+      var waiting = window.__slow.waiting;
+      window.__slow.waiting = null;
+      if (waiting) waiting();
+    };
+    (function () {
+      var nativeFetch = window.fetch;
+      window.fetch = function (input) {
+        var url = typeof input === 'string' ? input : input.url;
+        if (!/[?&]pieces=1/.test(url)) return nativeFetch.apply(this, arguments);
+        var encoder = new TextEncoder();
+        var pieces = window.__slow.pieces.slice();
+        var gate = window.__slow.gate;
+        var stopped = false;
+        var body = new ReadableStream({
+          start: function (controller) {
+            var at = 0;
+            (function step() {
+              if (stopped) return;
+              if (at >= pieces.length) { controller.close(); return; }
+              if (at === gate && !window.__slow.open) { window.__slow.waiting = step; return; }
+              controller.enqueue(encoder.encode(pieces[at++]));
+              window.__slow.sent = at;
+              setTimeout(step, 5);
+            })();
+          },
+          cancel: function () { stopped = true; window.__slow.cancelled = true; }
+        });
+        return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json; charset=UTF-8' } }));
+      };
+    })();
+  `;
+  // In the page: reads the response until `enough` says so or a read takes too long.
+  const READ = `
+    window.__read = async function (reader, enough) {
+      var decoder = new TextDecoder();
+      var text = '';
+      for (;;) {
+        var step = await Promise.race([reader.read(), new Promise(function (resolve) { setTimeout(function () { resolve({ late: true }); }, 4000); })]);
+        if (step.late) return { text: text, late: true };
+        if (step.done) return { text: text + decoder.decode(), done: true };
+        text += decoder.decode(step.value, { stream: true });
+        if (enough && enough(text)) return { text: text };
+      }
+    };
+  `;
+
+  test(`${name}: the watch page gets its first part, pruned, while the second is still on its way`, { skip }, async () => {
+    const { page, context, errors } = await open(HOME, APP, IN_PIECES + READ);
+    try {
+      const [first, second] = site.watchParts.map((part) => JSON.stringify(part));
+      const pieces = [' [' + first.slice(0, 500), first.slice(500) + ',\r\n' + second.slice(0, 40), second.slice(40, 700), second.slice(700) + ']'];
+      const got = await page.evaluate(async (given) => {
+        window.__slow.pieces = given;
+        window.__slow.gate = 2;
+        const response = await fetch('/youtubei/v1/get_watch?prettyPrint=false&pieces=1', { method: 'POST', body: '{}' });
+        const reader = response.body.getReader();
+        const early = await window.__read(reader, (text) => text.includes(',\r\n'));
+        const sentThen = window.__slow.sent;
+        window.__slow.release();
+        const rest = await window.__read(reader, null);
+        return { early, sentThen, rest, status: response.status, type: response.headers.get('content-type') };
+      }, pieces);
+      assert.equal(got.early.late, undefined, 'the first part must not wait for the rest of the response');
+      assert.equal(got.sentThen, 2, 'read while the network still held the rest back');
+      assert.ok(got.early.text.startsWith(' [{'));
+      const firstPart = JSON.parse(got.early.text.slice(2, got.early.text.indexOf(',\r\n')));
+      assert.deepEqual(Object.keys(firstPart.playerResponse).sort(), ['adBreakHeartbeatParams', 'playabilityStatus', 'responseContext', 'streamingData', 'videoDetails']);
+      assert.equal(got.rest.done, true);
+      const all = JSON.parse(got.early.text + got.rest.text);
+      assert.equal(all.length, 2);
+      const next = all[1].watchNextResponse.contents.singleColumnWatchNextResults.results.results.contents;
+      assert.deepEqual(next.map((section) => section.itemSectionRenderer.contents.map((item) => item.videoWithContextRenderer.videoId)), [['next1', 'next2']]);
+      assert.equal(got.status, 200);
+      assert.match(got.type, /^application\/json/);
+
+      // A response that is not a list of parts is pruned when it is complete.
+      const whole = await page.evaluate(async (text) => {
+        window.__slow.pieces = [text.slice(0, 300), text.slice(300)];
+        window.__slow.gate = -1;
+        const response = await fetch('/youtubei/v1/get_watch?pieces=1', { method: 'POST', body: '{}' });
+        return (await window.__read(response.body.getReader(), null)).text;
+      }, JSON.stringify(site.watchParts[0]));
+      assert.equal('adPlacements' in JSON.parse(whole).playerResponse, false);
+
+      // Text that is not what was expected goes through as it came.
+      const odd = await page.evaluate(async () => {
+        window.__slow.pieces = ['[{"reelWatchEndpoint": tr', 'uncated'];
+        window.__slow.gate = -1;
+        const response = await fetch('/youtubei/v1/get_watch?pieces=1', { method: 'POST', body: '{}' });
+        return response.text();
+      });
+      assert.equal(odd, '[{"reelWatchEndpoint": truncated');
+
+      // The page giving up on the response is passed on to the network.
+      const cancelled = await page.evaluate(async (given) => {
+        window.__slow.pieces = given;
+        window.__slow.gate = 2;
+        window.__slow.open = false;
+        window.__slow.cancelled = false;
+        const response = await fetch('/youtubei/v1/get_watch?pieces=1', { method: 'POST', body: '{}' });
+        const reader = response.body.getReader();
+        await reader.read();
+        await reader.cancel('gone');
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return window.__slow.cancelled;
+      }, pieces);
+      assert.equal(cancelled, true);
+      assert.deepEqual(errors, []);
     } finally {
       await context.close();
     }
