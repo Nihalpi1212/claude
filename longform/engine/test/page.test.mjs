@@ -1,0 +1,581 @@
+// The engine in a real browser, against a stand-in for the mobile site (see standin.mjs).
+// Nothing here touches the network: every request is answered by this file.
+//
+// Which browsers: LONGFORM_BROWSERS=chromium,webkit (default: chromium). WebKit is the engine of
+// Safari and of the app's web view, so CI runs both.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { engineWith } from './load.mjs';
+import * as site from './standin.mjs';
+
+let playwright = null;
+try {
+  playwright = await import('playwright');
+} catch (error) {
+  playwright = null;
+}
+
+const wanted = (process.env.LONGFORM_BROWSERS || 'chromium').split(',').map((name) => name.trim()).filter(Boolean);
+const HOME = 'https://m.youtube.com/';
+const WATCH = 'https://m.youtube.com/watch?v=abcdefghijk';
+const APP = { host: 'app', blockAds: true, hideShorts: true, backgroundPlay: true, pipButton: true, autoPip: false, debug: false, expose: true };
+
+// Runs before the engine: the app's message channel, and a record of what the browser objected to.
+const BEFORE = `
+window.__posted = [];
+window.__violations = [];
+document.addEventListener('securitypolicyviolation', function (event) {
+  window.__violations.push(event.violatedDirective + ' ' + event.sourceFile + ':' + event.lineNumber);
+});
+try {
+  Object.defineProperty(window, 'webkit', { configurable: true, value: { messageHandlers: { longform: {
+    postMessage: function (message) { window.__posted.push(JSON.parse(JSON.stringify(message))); }
+  } } } });
+} catch (error) {}
+`;
+
+for (const name of wanted) {
+  const type = playwright && playwright[name];
+  let browser = null;
+  let launchError = null;
+  if (type) {
+    try {
+      browser = await type.launch();
+    } catch (error) {
+      launchError = error;
+    }
+  }
+  // On a developer's machine a missing browser skips these tests. In CI it fails them.
+  const skip = !browser && !process.env.CI ? `no ${name} to run (${String((launchError && launchError.message) || 'playwright is not installed').split('\n')[0]})` : false;
+
+  /** A page with the engine injected the way the app does it: at document start, settings filled in. */
+  async function open(url, settings, extra, landsOn) {
+    assert.ok(browser, `${name} did not start: ${launchError && launchError.message}`);
+    const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true });
+    const errors = [];
+    await context.route('**/*', async (route) => {
+      const answer = site.respond(route.request().url());
+      if (!answer) return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
+      return route.fulfill({ status: 200, ...answer });
+    });
+    await context.addInitScript({ content: BEFORE });
+    if (extra) await context.addInitScript({ content: extra });
+    if (settings) await context.addInitScript({ content: engineWith(settings) });
+    const page = await context.newPage();
+    page.on('pageerror', (error) => errors.push(String(error && error.message)));
+    try {
+      await page.goto(url, { waitUntil: 'load' });
+    } catch (error) {
+      // Leaving a Shorts address cuts the first navigation short. That is the point of it.
+      if (!landsOn || !/interrupted|aborted/i.test(String(error && error.message))) throw error;
+    }
+    if (landsOn) await page.waitForURL(landsOn, { timeout: 15000 });
+    await page.waitForFunction(() => window.__seen && (window.__seen.done || window.__seen.error), null, { timeout: 15000 });
+    return { page, context, errors };
+  }
+
+  const seen = (page) => page.evaluate(() => window.__seen);
+  const shown = (page, selector) => page.evaluate((s) => {
+    const element = document.querySelector(s);
+    return !!element && getComputedStyle(element).display !== 'none';
+  }, selector);
+
+  test(`${name}: every way the page takes its data gives it data without ads or Shorts`, { skip }, async () => {
+    const { page, context, errors } = await open(HOME, APP);
+    try {
+      const got = await seen(page);
+      assert.equal(got.error, undefined);
+
+      // fetch, read as text and parsed by the page.
+      assert.deepEqual(Object.keys(got.player).sort(), ['adBreakHeartbeatParams', 'playabilityStatus', 'responseContext', 'streamingData', 'videoDetails']);
+      assert.deepEqual(got.player.streamingData, site.playerResponse.streamingData);
+
+      // fetch, read as a stream: the watch page's two parts, still on two lines.
+      const lines = got.watchText.split(',\r\n');
+      assert.equal(lines.length, 2);
+      const parts = JSON.parse(got.watchText);
+      assert.equal(parts.length, 2);
+      assert.equal('adPlacements' in parts[0].playerResponse || 'playerAds' in parts[0].playerResponse || 'adSlots' in parts[0].playerResponse, false);
+      const next = parts[1].watchNextResponse.contents.singleColumnWatchNextResults.results.results.contents;
+      assert.equal(next.length, 1, 'the section that held only an ad is gone');
+      assert.deepEqual(next[0].itemSectionRenderer.contents.map((item) => item.videoWithContextRenderer.videoId), ['next1', 'next2']);
+
+      // fetch with a Request object, read with json(). The new response looks like the old one.
+      const items = got.search.onResponseReceivedCommands[0].appendContinuationItemsAction.continuationItems;
+      assert.deepEqual(items[0].itemSectionRenderer.contents.map((item) => item.videoWithContextRenderer.videoId), ['found1', 'found2']);
+      assert.ok(items[1].continuationItemRenderer);
+      assert.deepEqual(got.searchMeta, {
+        ok: true, status: 200, url: 'https://m.youtube.com/youtubei/v1/search?prettyPrint=false', type: 'basic', redirected: false,
+        contentType: 'application/json; charset=UTF-8',
+      });
+
+      // The bottom bar.
+      assert.deepEqual(got.guide.items[0].pivotBarRenderer.items.map((item) => item.pivotBarItemRenderer.pivotIdentifier), ['FEwhat_to_watch', 'FElibrary']);
+
+      // XMLHttpRequest: nothing handed out in pieces, then the pruned whole.
+      assert.ok(got.pbjPartial === undefined || got.pbjPartial === '');
+      assert.deepEqual(got.pbj.response.contents.singleColumnBrowseResultsRenderer.tabs.map((t) => t.tabRenderer.title), ['Home', 'Videos']);
+      assert.equal(got.pbj.page, 'browse');
+      assert.equal(got.pbjSame, true);
+
+      // The page's first data, set as text and parsed by the page, and the first player response.
+      const initial = await page.evaluate(() => ({ data: window.ytInitialData, player: window.ytInitialPlayerResponse }));
+      const grid = initial.data.contents.singleColumnBrowseResultsRenderer.tabs[0].tabRenderer.content.richGridRenderer.contents;
+      assert.deepEqual(grid.map((cell) => cell.richItemRenderer.content.videoWithContextRenderer.videoId), ['home1', 'home2']);
+      assert.equal('adPlacements' in initial.player || 'playerAds' in initial.player || 'adSlots' in initial.player, false);
+      assert.equal(initial.player.adBreakHeartbeatParams, 'Q0FBJTNE');
+
+      // What is not YouTube's API, and what failed, come through as they were.
+      assert.equal(got.other, site.otherText);
+      assert.equal(got.missingStatus, 404);
+
+      // Nothing the site's rules forbid was done, and nothing threw.
+      assert.deepEqual(await page.evaluate(() => window.__violations), []);
+      assert.deepEqual(errors, []);
+
+      const report = await page.evaluate(() => window.__longform.counters);
+      assert.ok(report['Ads removed'] >= 10, JSON.stringify(report));
+      assert.ok(report['Shorts removed'] >= 8, JSON.stringify(report));
+      assert.equal(report.Errors, undefined);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: what still reaches the page as an element is hidden`, { skip }, async () => {
+    const { page, context } = await open(HOME, APP);
+    try {
+      for (const hidden of ['#short-video', '#short-shelf', '#ad', '#reel-section', '#pivot-shorts', '#open-app', '#voice']) {
+        assert.equal(await shown(page, hidden), false, hidden);
+      }
+      for (const visible of ['#plain-video', '#pivot-home', '#header-bar']) {
+        assert.equal(await shown(page, visible), true, visible);
+      }
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: the page is never told it is hidden`, { skip }, async () => {
+    const { page, context } = await open(HOME, APP);
+    try {
+      const state = await page.evaluate(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        return { hidden: document.hidden, state: document.visibilityState, heard: window.__seen.visibility };
+      });
+      assert.deepEqual(state, { hidden: false, state: 'visible', heard: 0 });
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: every way into Shorts leads to the normal player`, { skip }, async () => {
+    const { page, context } = await open(HOME, APP);
+    try {
+      // The site's router announces a navigation and reads the answer back from the same object.
+      const routed = await page.evaluate(() => {
+        const detail = {
+          href: '/shorts/abcdefghijk',
+          Ud: 37414,
+          endpoint: {
+            clickTrackingParams: 'ctp',
+            commandMetadata: { webCommandMetadata: { url: '/shorts/abcdefghijk', webPageType: 'WEB_PAGE_TYPE_SHORTS', rootVe: 37414 } },
+            reelWatchEndpoint: { videoId: 'abcdefghijk' },
+          },
+        };
+        document.dispatchEvent(new CustomEvent('navigate', { detail }));
+        const tab = { href: '/@chan/shorts', endpoint: { browseEndpoint: { browseId: 'UC1' } } };
+        document.dispatchEvent(new CustomEvent('navigate', { detail: tab }));
+        const plain = { href: '/watch?v=found1', endpoint: { watchEndpoint: { videoId: 'found1' } } };
+        document.dispatchEvent(new CustomEvent('navigate', { detail: plain }));
+        return { detail, tab, plain };
+      });
+      assert.equal(routed.detail.href, '/watch?v=abcdefghijk');
+      assert.equal(routed.detail.Ud, 3832);
+      assert.deepEqual(routed.detail.endpoint.watchEndpoint, { videoId: 'abcdefghijk' });
+      assert.equal(routed.detail.endpoint.reelWatchEndpoint, undefined);
+      assert.equal(routed.detail.endpoint.commandMetadata.webCommandMetadata.webPageType, 'WEB_PAGE_TYPE_WATCH');
+      assert.equal(routed.detail.endpoint.clickTrackingParams, 'ctp');
+      assert.equal(routed.tab.href, '/@chan/videos');
+      assert.equal(routed.tab.endpoint, undefined, 'a command for the Shorts tab must not be followed');
+      assert.deepEqual(routed.plain, { href: '/watch?v=found1', endpoint: { watchEndpoint: { videoId: 'found1' } } });
+
+      // A link that is followed as a link.
+      const href = await page.evaluate(() => {
+        const link = document.createElement('a');
+        link.href = '/shorts/abcdefghijk?t=9';
+        link.textContent = 'short';
+        document.body.appendChild(link);
+        link.addEventListener('click', (event) => event.preventDefault());
+        link.click();
+        return link.getAttribute('href');
+      });
+      assert.equal(href, '/watch?v=abcdefghijk&t=9');
+    } finally {
+      await context.close();
+    }
+
+    // A Shorts address opened directly.
+    const direct = await open('https://m.youtube.com/shorts/abcdefghijk?t=5', APP, null, 'https://m.youtube.com/watch?v=abcdefghijk&t=5');
+    try {
+      assert.equal(direct.page.url(), 'https://m.youtube.com/watch?v=abcdefghijk&t=5');
+    } finally {
+      await direct.context.close();
+    }
+
+    // A Shorts address reached through the page's history.
+    const back = await open(HOME, APP);
+    try {
+      await back.page.evaluate(() => {
+        history.pushState({}, '', '/shorts/abcdefghijk');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await back.page.waitForURL('https://m.youtube.com/watch?v=abcdefghijk', { timeout: 15000 });
+    } finally {
+      await back.context.close();
+    }
+  });
+
+  test(`${name}: data the page parses itself is pruned too, and small texts are left alone`, { skip }, async () => {
+    const { page, context } = await open(HOME, APP);
+    try {
+      const parsed = await page.evaluate((text) => JSON.parse(text), JSON.stringify(site.searchResponse));
+      const items = parsed.onResponseReceivedCommands[0].appendContinuationItemsAction.continuationItems[0].itemSectionRenderer.contents;
+      assert.deepEqual(items.map((item) => item.videoWithContextRenderer.videoId), ['found1', 'found2']);
+      const small = await page.evaluate(() => JSON.parse('{"adPlacements":[1],"reviver":"kept"}', (key, value) => value));
+      assert.deepEqual(small, { adPlacements: [1], reviver: 'kept' });
+      assert.equal(await page.evaluate(() => JSON.parse('7')), 7);
+      assert.equal(await page.evaluate(() => { try { JSON.parse('{'); return 'parsed'; } catch (error) { return error.name; } }), 'SyntaxError');
+    } finally {
+      await context.close();
+    }
+  });
+
+  // Both ways of asking for picture in picture, recorded. Runs before the engine, so that the
+  // engine finds them as it would find the browser's own, in a browser that has neither.
+  const PIP_SPY = `
+    window.__pip = { calls: [], webkit: false };
+    (function () {
+      var proto = HTMLVideoElement.prototype;
+      proto.webkitSupportsPresentationMode = function (mode) { return window.__pip.webkit && mode === 'picture-in-picture'; };
+      proto.webkitSetPresentationMode = function (mode) { window.__pip.calls.push('webkit:' + mode); this.__mode = mode; };
+      Object.defineProperty(proto, 'webkitPresentationMode', { configurable: true, get: function () { return this.__mode || 'inline'; } });
+      proto.requestPictureInPicture = function () { window.__pip.calls.push('standard'); return Promise.resolve(); };
+      Document.prototype.exitPictureInPicture = function () { window.__pip.calls.push('exit'); return Promise.resolve(); };
+    })();
+  `;
+
+  test(`${name}: the picture in picture button sits with the player's own buttons and comes back`, { skip }, async () => {
+    const { page, context, errors } = await open(WATCH, APP, PIP_SPY);
+    try {
+      const button = page.locator('#longform-pip');
+      await button.waitFor({ state: 'attached', timeout: 5000 });
+      const place = () => page.evaluate(() => {
+        const b = document.getElementById('longform-pip');
+        const box = b.getBoundingClientRect();
+        return { parent: b.parentNode.className, first: b.parentNode.firstElementChild === b, floating: b.classList.contains('longform-floating'), width: box.width, height: box.height, label: b.getAttribute('aria-label') };
+      });
+      const first = await place();
+      assert.equal(first.parent, 'player-controls-top');
+      assert.equal(first.first, true);
+      assert.equal(first.floating, false);
+      assert.ok(first.width >= 40 && first.height >= 40, 'large enough to tap');
+      assert.equal(first.label, 'Picture in picture');
+
+      // The site redraws its controls and the button is gone with them.
+      await page.evaluate(() => {
+        const row = document.querySelector('.player-controls-top');
+        const fresh = row.cloneNode(false);
+        row.replaceWith(fresh);
+      });
+      await page.waitForFunction(() => {
+        const b = document.getElementById('longform-pip');
+        return b && b.parentNode && b.parentNode.className === 'player-controls-top';
+      }, null, { timeout: 5000 });
+
+      // Tapping it asks for picture in picture and does not reach the player underneath.
+      const tapped = await page.evaluate(() => {
+        const reached = [];
+        document.getElementById('player-container-id').addEventListener('click', () => reached.push('player'));
+        document.getElementById('longform-pip').click();
+        return { calls: window.__pip.calls.splice(0), reached };
+      });
+      assert.deepEqual(tapped.calls, ['standard'], 'a browser without Safari\'s own way is asked the standard way');
+      assert.deepEqual(tapped.reached, []);
+
+      // Safari's way, as on the iPhone.
+      const safari = await page.evaluate(() => {
+        const video = document.querySelector('#movie_player video');
+        const button = document.getElementById('longform-pip');
+        const steps = {};
+        window.__pip.webkit = true;
+        button.click();
+        steps.entered = window.__pip.calls.splice(0);
+        // The page does not get to close the small window...
+        video.webkitSetPresentationMode('inline');
+        document.exitPictureInPicture();
+        steps.pageTried = window.__pip.calls.splice(0);
+        steps.modeAfterPage = video.webkitPresentationMode;
+        // ...the button does, and so does the app.
+        button.click();
+        steps.left = window.__pip.calls.splice(0);
+        window.dispatchEvent(new CustomEvent('longform-command', { detail: { cmd: 'togglePip' } }));
+        steps.command = window.__pip.calls.splice(0);
+        // Other modes are still the page's to ask for.
+        video.__mode = 'inline';
+        video.webkitSetPresentationMode('fullscreen');
+        steps.fullscreen = window.__pip.calls.splice(0);
+        return steps;
+      });
+      assert.deepEqual(safari, {
+        entered: ['webkit:picture-in-picture'],
+        pageTried: [],
+        modeAfterPage: 'picture-in-picture',
+        left: ['webkit:inline'],
+        command: ['webkit:picture-in-picture'],
+        fullscreen: ['webkit:fullscreen'],
+      });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+
+    // No row of controls to join: the button floats over the player instead.
+    const bare = await open(WATCH + '&nocontrols=1', APP);
+    try {
+      await bare.page.locator('#longform-pip').waitFor({ state: 'attached', timeout: 5000 });
+      const where = await bare.page.evaluate(() => {
+        const b = document.getElementById('longform-pip');
+        return { parent: b.parentNode.id, floating: b.classList.contains('longform-floating') };
+      });
+      assert.deepEqual(where, { parent: 'player-container-id', floating: true });
+    } finally {
+      await bare.context.close();
+    }
+
+    // Not a watch page: no button.
+    const home = await open(HOME, APP);
+    try {
+      await home.page.waitForTimeout(1500);
+      assert.equal(await home.page.locator('#longform-pip').count(), 0);
+    } finally {
+      await home.context.close();
+    }
+  });
+
+  test(`${name}: a video the app paused by leaving is started again; one the user paused is not`, { skip }, async () => {
+    // A video element whose state the test controls.
+    const FAKE_VIDEO = `
+      window.__video = { paused: false, plays: 0 };
+      window.__say = function (cmd) { window.dispatchEvent(new CustomEvent('longform-command', { detail: { cmd: cmd } })); };
+      window.__arm = function () {
+        var video = document.querySelector('#movie_player video');
+        Object.defineProperty(video, 'paused', { configurable: true, get: function () { return window.__video.paused; } });
+        Object.defineProperty(video, 'ended', { configurable: true, get: function () { return false; } });
+        video.play = function () { window.__video.plays++; window.__video.paused = false; return Promise.resolve(); };
+        window.__pause = function () { window.__video.paused = true; video.dispatchEvent(new Event('pause')); };
+      };
+    `;
+    const { page, context, errors } = await open(WATCH, APP, FAKE_VIDEO);
+    try {
+      await page.evaluate(() => window.__arm());
+
+      // Playing, the app is left, iOS pauses the video.
+      let plays = await page.evaluate(() => {
+        window.__say('willResignActive');
+        window.__pause();
+        window.__say('didEnterBackground');
+        window.__say('resumeIfInterrupted');
+        return window.__video.plays;
+      });
+      assert.equal(plays, 1, 'started again, once');
+
+      // Back in the app; the user taps pause, then leaves.
+      await page.evaluate(() => { window.__say('willEnterForeground'); window.__say('didBecomeActive'); });
+      await page.locator('#pivot-home').tap();
+      plays = await page.evaluate(() => {
+        window.__pause();
+        window.__say('willResignActive');
+        window.__say('didEnterBackground');
+        window.__say('resumeIfInterrupted');
+        return window.__video.plays;
+      });
+      assert.equal(plays, 1, 'the user\'s pause is respected');
+
+      // Long after leaving, nothing is started any more.
+      plays = await page.evaluate(() => {
+        window.__video.paused = false;
+        window.__say('willEnterForeground');
+        window.__say('didBecomeActive');
+        window.__say('willResignActive');
+        window.__say('didEnterBackground');
+        window.__video.paused = true;
+        const real = Date.now;
+        Date.now = () => real() + 20000;
+        window.__say('resumeIfInterrupted');
+        Date.now = real;
+        return window.__video.plays;
+      });
+      assert.equal(plays, 1);
+
+      const posted = await page.evaluate(() => window.__posted);
+      assert.deepEqual(posted[0], { type: 'ready', version: '0.1.0', page: '/watch' });
+      const media = posted.filter((message) => message.type === 'media');
+      assert.ok(media.length >= 2, 'the app hears about the video');
+      assert.deepEqual(Object.keys(media[0]).sort(), ['hasVideo', 'pip', 'playing', 'type']);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: with its switch on, a playing video moves into picture in picture when the app is left`, { skip }, async () => {
+    const PLAYING = PIP_SPY + `
+      window.__pip.webkit = true;
+      window.__playing = true;
+      window.__say = function (cmd) { window.dispatchEvent(new CustomEvent('longform-command', { detail: { cmd: cmd } })); };
+      window.__arm = function () {
+        var video = document.querySelector('#movie_player video');
+        Object.defineProperty(video, 'paused', { configurable: true, get: function () { return !window.__playing; } });
+        Object.defineProperty(video, 'ended', { configurable: true, get: function () { return false; } });
+      };
+    `;
+    const { page, context, errors } = await open(WATCH, { ...APP, autoPip: true }, PLAYING);
+    try {
+      const steps = await page.evaluate(() => {
+        window.__arm();
+        const out = {};
+        window.__say('willResignActive');
+        out.leaving = window.__pip.calls.splice(0);
+        window.__say('didEnterBackground');
+        window.__say('resumeIfInterrupted');
+        window.__say('willEnterForeground');
+        window.__say('didBecomeActive');
+        out.returning = window.__pip.calls.splice(0);
+        // Paused: the user is not watching, so nothing follows them out of the app.
+        window.__playing = false;
+        window.__say('willResignActive');
+        window.__say('didBecomeActive');
+        out.paused = window.__pip.calls.splice(0);
+        return out;
+      });
+      assert.deepEqual(steps, { leaving: ['webkit:picture-in-picture'], returning: ['webkit:inline'], paused: [] });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+
+    // With the switch off, leaving the app starts no picture in picture.
+    const off = await open(WATCH, APP, PLAYING);
+    try {
+      const calls = await off.page.evaluate(() => {
+        window.__arm();
+        window.__say('willResignActive');
+        window.__say('didBecomeActive');
+        return window.__pip.calls;
+      });
+      assert.deepEqual(calls, []);
+    } finally {
+      await off.context.close();
+    }
+  });
+
+  test(`${name}: an ad that starts anyway is skipped, and the engine says so`, { skip }, async () => {
+    const { page, context, errors } = await open(WATCH, { ...APP, debug: true });
+    try {
+      await page.evaluate(() => {
+        const player = document.getElementById('movie_player');
+        const video = player.querySelector('video');
+        window.__ad = { soughtTo: null, skips: 0 };
+        Object.defineProperty(video, 'duration', { configurable: true, get: () => 30 });
+        Object.defineProperty(video, 'currentTime', {
+          configurable: true,
+          get: () => (window.__ad.soughtTo === null ? 2 : window.__ad.soughtTo),
+          set: (value) => { window.__ad.soughtTo = value; },
+        });
+        const skip = document.createElement('button');
+        skip.className = 'ytp-skip-ad-button';
+        skip.addEventListener('click', () => { window.__ad.skips++; });
+        player.appendChild(skip);
+        player.classList.add('ad-showing');
+      });
+      await page.waitForFunction(() => window.__ad.skips > 0, null, { timeout: 5000 });
+      const state = await page.evaluate(() => ({
+        ad: window.__ad,
+        counted: window.__longform.counters['Ad breaks skipped'],
+        notes: document.getElementById('longform-notes') ? document.getElementById('longform-notes').textContent : null,
+      }));
+      assert.equal(state.ad.soughtTo, 30, 'the ad is wound to its end');
+      assert.equal(state.counted, 1);
+      assert.match(state.notes, /An ad started/);
+      // The same ad is counted once, however long it stays.
+      await page.waitForTimeout(1200);
+      assert.equal(await page.evaluate(() => window.__longform.counters['Ad breaks skipped']), 1);
+      assert.deepEqual(await page.evaluate(() => window.__violations), []);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: the app is told what was removed`, { skip }, async () => {
+    const { page, context } = await open(HOME, APP);
+    try {
+      await page.waitForFunction(() => window.__posted.some((message) => message.type === 'stats'), null, { timeout: 6000 });
+      const stats = await page.evaluate(() => window.__posted.filter((message) => message.type === 'stats').pop());
+      assert.ok(stats.counters['Ads removed'] > 0);
+      assert.ok(stats.counters['Shorts removed'] > 0);
+      assert.ok(Array.isArray(stats.notes));
+      for (const value of Object.values(stats.counters)) assert.equal(typeof value, 'number');
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: with every switch off the page is left as it is`, { skip }, async () => {
+    const off = { host: 'app', blockAds: false, hideShorts: false, backgroundPlay: false, pipButton: false, autoPip: false, debug: false, expose: true };
+    const { page, context, errors } = await open(WATCH, off);
+    try {
+      const got = await seen(page);
+      assert.deepEqual(got.player, site.playerResponse);
+      assert.equal(got.watchText, site.watchText);
+      assert.deepEqual(got.search, site.searchResponse);
+      assert.deepEqual(got.pbj, site.channelPbj);
+      assert.deepEqual(await page.evaluate(() => window.ytInitialData), site.initialData);
+      for (const visible of ['#short-video', '#short-shelf', '#ad', '#pivot-shorts']) assert.equal(await shown(page, visible), true, visible);
+      assert.equal(await shown(page, '#open-app'), false, '"Open App" leads nowhere inside the app');
+      const heard = await page.evaluate(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+        return window.__seen.visibility;
+      });
+      assert.equal(heard, 2, 'both of the page\'s listeners hear the event');
+      await page.waitForTimeout(1500);
+      assert.equal(await page.locator('#longform-pip').count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: outside YouTube the engine does nothing at all`, { skip }, async () => {
+    const { page, context } = await open('https://accounts.google.com/signin', APP);
+    try {
+      const state = await page.evaluate(() => ({
+        style: !!document.getElementById('longform-style'),
+        posted: window.__posted.length,
+        exposed: '__longform' in window,
+        player: window.__seen.player,
+      }));
+      assert.equal(state.style, false);
+      assert.equal(state.posted, 0);
+      assert.equal(state.exposed, false);
+      assert.deepEqual(state.player, site.playerResponse);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: closing`, { skip }, async () => {
+    if (browser) await browser.close();
+  });
+}

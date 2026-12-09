@@ -5,3 +5,5 @@ ios/build/
 ios/DerivedData/
 xcuserdata/
 *.ipa
+# Written by XcodeGen from project.yml
+ios/Longform/Info.plist

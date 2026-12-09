@@ -1,0 +1,152 @@
+# Longform: YouTube's mobile site without ads or Shorts, as an iOS app and a Safari userscript.
+#
+#   Filter script  the script's unit tests, then the script in real browsers (Chromium, and
+#                  WebKit, the engine of Safari and of the app's web view) against a stand-in site.
+#   iOS app        compiles the app, runs its tests in the simulator (among them the filter script
+#                  in a real iOS web view), then builds the app for iPhone without a signature and
+#                  keeps it as an .ipa to install with a sideloading tool, which signs it.
+
+name: Longform
+
+on:
+  push:
+    paths:
+      - 'longform/**'
+      - '.github/workflows/longform.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: longform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    name: Filter script
+    # Pinned: Playwright ships browser builds per Ubuntu release. Move forward with it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: longform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: longform/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Tests
+        env:
+          LONGFORM_BROWSERS: chromium,webkit
+        run: npm test
+
+  app:
+    name: iOS app
+    runs-on: macos-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: longform/ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          swift --version
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Choose a simulator
+        run: |
+          xcrun simctl list devices available
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          def version(name):
+              # "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> (18, 2)
+              return tuple(int(part) for part in name.rsplit("iOS-", 1)[1].split("-") if part.isdigit())
+          for runtime in sorted((name for name in runtimes if "SimRuntime.iOS-" in name), key=version, reverse=True):
+              for device in runtimes[runtime]:
+                  if device.get("isAvailable") and device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit("no iPhone simulator is available")
+          ')
+          echo "Simulator: $UDID"
+          echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
+
+      - name: Test in the simulator
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Longform.xcodeproj -scheme Longform \
+            -destination "id=$SIMULATOR" \
+            -derivedDataPath build/test \
+            2>&1 | tee test.log | grep -E "error:|warning:|Test Case .* (passed|failed)|Test Suite .* (passed|failed)|Executed [0-9]+ tests|\*\* TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+
+      - name: Show the end of the log
+        if: failure()
+        run: tail -n 150 test.log || true
+
+      # A delegate method whose signature differs from the SDK's is not an error: the compiler
+      # says it "nearly matches" and WebKit never calls it.
+      - name: Every delegate method matches the SDK
+        run: |
+          if grep -n "nearly matches" test.log; then
+            echo "::error::A delegate method does not match the SDK's signature and would never be called."
+            exit 1
+          fi
+
+      - name: Build for iPhone, without a signature
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Longform.xcodeproj -scheme Longform -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | grep -E "error:|warning:|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build.log
+
+      - name: Show the end of the log
+        if: failure()
+        run: tail -n 150 build.log || true
+
+      - name: Package as an .ipa
+        run: |
+          APP=build/device/Build/Products/Release-iphoneos/Longform.app
+          test -d "$APP"
+          # What the app cannot work without.
+          test -f "$APP/longform.user.js"
+          test -f "$APP/ContentRules.json"
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$APP/Info.plist" | grep -qx audio
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          lipo -archs "$APP/Longform" | grep -qw arm64
+          rm -rf package && mkdir -p package/Payload
+          cp -R "$APP" package/Payload/
+          (cd package && zip -qry ../Longform-unsigned.ipa Payload)
+          ls -l Longform-unsigned.ipa
+          unzip -l Longform-unsigned.ipa | tail -n 3
+
+      - name: Keep the .ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: Longform-unsigned-ipa
+          path: longform/ios/Longform-unsigned.ipa
+          if-no-files-found: error

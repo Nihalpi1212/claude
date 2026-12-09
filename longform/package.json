@@ -5,8 +5,7 @@
   "type": "module",
   "description": "YouTube's own mobile site without ads or Shorts, with picture in picture and background play",
   "scripts": {
-    "test": "node --test engine/test/",
-    "live": "node engine/live/recon.mjs"
+    "test": "node --test \"engine/test/*.test.mjs\""
   },
   "devDependencies": {
     "playwright": "1.63.0"
