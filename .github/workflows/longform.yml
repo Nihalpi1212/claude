@@ -5,6 +5,8 @@
 #   iOS app        compiles the app, runs its tests in the simulator (among them the filter script
 #                  in a real iOS web view), then builds the app for iPhone without a signature and
 #                  keeps it as an .ipa to install with a sideloading tool, which signs it.
+#   iOS app on ... the same tests with an older and a newer Xcode, in the simulators of the oldest
+#                  and of the newest iOS that GitHub's machines carry. Nothing is kept from these.
 
 name: Longform
 
@@ -52,9 +54,24 @@ jobs:
         run: npm test
 
   app:
-    name: iOS app
-    runs-on: macos-latest
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.machine }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GitHub's current macOS machine and its Xcode. The .ipa comes from this one.
+          - name: iOS app
+            machine: macos-latest
+            keep: true
+          # Each machine tests in the simulators of its own Xcode: `ios` is what that must be.
+          - name: iOS app on iOS 18
+            machine: macos-15
+            ios: 18
+          - name: iOS app on iOS 27
+            machine: xcode-27
+            ios: 27
     defaults:
       run:
         working-directory: longform/ios
@@ -71,23 +88,41 @@ jobs:
         run: xcodegen generate
 
       - name: Choose a simulator
+        env:
+          EXPECTED_IOS: ${{ matrix.ios }}
         run: |
           xcrun simctl list devices available
-          UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          CHOICE=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          # Only the simulators of this SDK: a machine carries those of its other Xcodes too.
+          # The newest that the SDK reaches comes first, and a plain iPhone before an odd one.
+          sdk = tuple(int(part) for part in sys.argv[1].split("."))
           runtimes = json.load(sys.stdin)["devices"]
           def version(name):
               # "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> (18, 2)
               return tuple(int(part) for part in name.rsplit("iOS-", 1)[1].split("-") if part.isdigit())
-          for runtime in sorted((name for name in runtimes if "SimRuntime.iOS-" in name), key=version, reverse=True):
-              for device in runtimes[runtime]:
-                  if device.get("isAvailable") and device["name"].startswith("iPhone"):
-                      print(device["udid"])
-                      sys.exit(0)
-          sys.exit("no iPhone simulator is available")
-          ')
-          echo "Simulator: $UDID"
+          found = []
+          for name, devices in runtimes.items():
+              if "SimRuntime.iOS-" not in name or version(name)[:1] != sdk[:1]:
+                  continue
+              phones = [d for d in devices if d.get("isAvailable") and d["name"].startswith("iPhone")]
+              plain = [d for d in phones if re.match(r"iPhone \d", d["name"])]
+              for device in (plain or phones)[:1]:
+                  found.append((version(name) <= sdk, bool(plain), version(name), device))
+          if not found:
+              sys.exit("no iPhone simulator for iOS %d is available" % sdk[0])
+          _, _, runtime, device = max(found, key=lambda entry: entry[:3])
+          print(device["udid"], ".".join(str(part) for part in runtime), device["name"])
+          ' "$SDK")
+          read -r UDID RUNTIME DEVICE <<< "$CHOICE"
+          echo "Simulator: $DEVICE with iOS $RUNTIME ($UDID), for the iOS $SDK SDK"
+          if [ -n "$EXPECTED_IOS" ] && [ "${RUNTIME%%.*}" != "$EXPECTED_IOS" ]; then
+            echo "::error::This machine is here to test on iOS $EXPECTED_IOS, and its Xcode tests on iOS $RUNTIME."
+            exit 1
+          fi
           echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
+          echo "Tested in the simulator of $DEVICE with iOS $RUNTIME, built with $(xcodebuild -version | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Test in the simulator
         run: |
@@ -128,6 +163,7 @@ jobs:
         run: tail -n 150 build.log || true
 
       - name: Package as an .ipa
+        if: matrix.keep
         run: |
           APP=build/device/Build/Products/Release-iphoneos/Longform.app
           test -d "$APP"
@@ -145,6 +181,7 @@ jobs:
           unzip -l Longform-unsigned.ipa | tail -n 3
 
       - name: Keep the .ipa
+        if: matrix.keep
         uses: actions/upload-artifact@v4
         with:
           name: Longform-unsigned-ipa
