@@ -17,7 +17,7 @@ final class BrowserViewController: UIViewController {
 
     let media = MediaCoordinator()
 
-    private var webView: WKWebView?
+    private(set) var webView: WKWebView?
     private var settings = AppSettings.load()
     private var engine: EngineSource?
     private var ruleList: WKContentRuleList?
@@ -26,7 +26,7 @@ final class BrowserViewController: UIViewController {
     private let progressView = UIProgressView(progressViewStyle: .bar)
     private let refreshControl = UIRefreshControl()
     private var errorOverlay: ErrorOverlayView?
-    private var report = EngineReport()
+    private(set) var report = EngineReport()
     private var pageIsDark = false
 
     /// `.allow` lets iOS hand a tapped youtube.com or youtu.be link to the YouTube app when it
@@ -350,6 +350,9 @@ final class BrowserViewController: UIViewController {
         errorOverlay?.removeFromSuperview()
         errorOverlay = nil
     }
+
+    /// True while the "did not load" screen covers the page.
+    var isShowingError: Bool { errorOverlay != nil }
 
     private func handleLoadFailure(_ error: Error) {
         refreshControl.endRefreshing()
