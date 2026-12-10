@@ -1,0 +1,300 @@
+# Longform: YouTube's mobile site without ads or Shorts, as an iOS app and a Safari userscript.
+#
+#   Filter script  the script's unit tests, then the script in real browsers (Chromium, and
+#                  WebKit, the engine of Safari and of the app's web view) against a stand-in site.
+#   iOS app        compiles the app, runs its tests in an iPhone and in an iPad simulator (among
+#                  them the filter script in a real iOS web view), then builds the app for iPhone
+#                  without a signature and keeps it as an .ipa to install with a sideloading tool,
+#                  which signs it.
+#   iOS app on ... the same tests with an older and a newer Xcode, in the simulators of the oldest
+#                  and of the newest iOS that GitHub's machines carry. Nothing is kept from these.
+#   Release        on a tag named longform-v* (e.g. longform-v0.1.0), and only when every job above
+#                  passed: publishes a GitHub pre-release for that tag with the unsigned .ipa.
+
+name: Longform
+
+on:
+  push:
+    # A tag push is not filtered by paths; a branch push is.
+    branches:
+      - '**'
+    tags:
+      - 'longform-v*'
+    paths:
+      - 'longform/**'
+      - '.github/workflows/longform.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time for a branch. A run that has started is let finish, also when a newer
+# commit follows: what it says about its own commit is still wanted. The newer one waits.
+concurrency:
+  group: longform-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  engine:
+    name: Filter script
+    # Pinned: Playwright ships browser builds per Ubuntu release. Move forward with it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: longform
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: longform/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the browsers
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Tests
+        env:
+          LONGFORM_BROWSERS: chromium,webkit
+        run: npm test
+
+  app:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GitHub's current macOS machine and its Xcode. The .ipa comes from this one.
+          - name: iOS app
+            machine: macos-latest
+            keep: true
+          # Each machine tests in the simulators of its own Xcode: `ios` is what that must be.
+          - name: iOS app on iOS 18
+            machine: macos-15
+            ios: 18
+          - name: iOS app on iOS 27
+            machine: xcode-27
+            ios: 27
+    defaults:
+      run:
+        working-directory: longform/ios
+    env:
+      # The lines of a test run that are shown as it goes. WebKit says so itself when a web
+      # view's process took more than a second to start, or did not start.
+      SHOWN: 'error:|warning:|Test Case .* (passed|failed|skipped)|Test skipped|Longform tests:|Test Suite .* (passed|failed)|Executed [0-9]+ tests|\*\* TEST|seconds to launch|Error launching process'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          swift --version
+
+      - name: Generate the Xcode project
+        run: xcodegen generate
+
+      - name: Choose the simulators
+        env:
+          EXPECTED_IOS: ${{ matrix.ios }}
+        run: |
+          xcrun simctl list devices available
+          SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+          # choose iPhone | iPad: the simulator of that kind to test in, as "udid version name".
+          choose() {
+            xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          # Only the simulators of this SDK: a machine carries those of its other Xcodes too.
+          # The newest that the SDK reaches comes first, and a plain model before an odd one.
+          sdk = tuple(int(part) for part in sys.argv[1].split("."))
+          kind = sys.argv[2]
+          plain_name = {"iPhone": r"iPhone \d", "iPad": r"iPad (Pro|Air) 11"}[kind]
+          runtimes = json.load(sys.stdin)["devices"]
+          def version(name):
+              # "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> (18, 2)
+              return tuple(int(part) for part in name.rsplit("iOS-", 1)[1].split("-") if part.isdigit())
+          found = []
+          for name, devices in runtimes.items():
+              if "SimRuntime.iOS-" not in name or version(name)[:1] != sdk[:1]:
+                  continue
+              all_of_kind = [d for d in devices if d.get("isAvailable") and d["name"].startswith(kind)]
+              plain = [d for d in all_of_kind if re.match(plain_name, d["name"])]
+              for device in (plain or all_of_kind)[:1]:
+                  found.append((version(name) <= sdk, bool(plain), version(name), device))
+          if not found:
+              sys.exit("no %s simulator for iOS %d is available" % (kind, sdk[0]))
+          _, _, runtime, device = max(found, key=lambda entry: entry[:3])
+          print(device["udid"], ".".join(str(part) for part in runtime), device["name"])
+          ' "$SDK" "$1"
+          }
+          PHONE=$(choose iPhone)
+          PAD=$(choose iPad)
+          read -r UDID RUNTIME DEVICE <<< "$PHONE"
+          read -r PAD_UDID PAD_RUNTIME PAD_DEVICE <<< "$PAD"
+          echo "Simulators: $DEVICE with iOS $RUNTIME ($UDID) and $PAD_DEVICE with iOS $PAD_RUNTIME ($PAD_UDID), for the iOS $SDK SDK"
+          for TESTED in "$RUNTIME" "$PAD_RUNTIME"; do
+            if [ -n "$EXPECTED_IOS" ] && [ "${TESTED%%.*}" != "$EXPECTED_IOS" ]; then
+              echo "::error::This machine is here to test on iOS $EXPECTED_IOS, and its Xcode tests on iOS $TESTED."
+              exit 1
+            fi
+          done
+          echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
+          echo "IPAD_SIMULATOR=$PAD_UDID" >> "$GITHUB_ENV"
+          echo "Tested in the simulators of $DEVICE with iOS $RUNTIME and of $PAD_DEVICE with iOS $PAD_RUNTIME, built with $(xcodebuild -version | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test in the iPhone simulator
+        id: iphone
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Longform.xcodeproj -scheme Longform \
+            -destination "id=$SIMULATOR" \
+            -derivedDataPath build/test \
+            2>&1 | tee test.log | grep -E "$SHOWN" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+
+      - name: Show the end of the log
+        if: ${{ failure() && steps.iphone.outcome == 'failure' }}
+        run: tail -n 150 test.log || true
+
+      # An iPad is where a YouTube page may take the whole screen for an element around its
+      # video (an iPhone gives it the video's own fullscreen), and WebKit then takes the web view
+      # out of the app's screen and puts it back. That test must run here, not be skipped.
+      # Also when the iPhone's tests failed: what the iPad says is wanted either way.
+      - name: Test in the iPad simulator
+        id: ipad
+        if: ${{ !cancelled() && env.IPAD_SIMULATOR != '' }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Longform.xcodeproj -scheme Longform \
+            -destination "id=$IPAD_SIMULATOR" \
+            -derivedDataPath build/test \
+            2>&1 | tee test-ipad.log | grep -E "$SHOWN" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test-ipad.log
+          if ! grep -q "testTheWebViewKeepsItsPlaceAfterFullscreen\]' passed" test-ipad.log; then
+            echo "::error::The fullscreen test did not run on the iPad: nothing has shown that the web view keeps its place after fullscreen."
+            exit 1
+          fi
+
+      - name: Show the end of the log
+        if: ${{ failure() && steps.ipad.outcome == 'failure' }}
+        run: tail -n 150 test-ipad.log || true
+
+      # A web view that waits for its process says nothing about why: the system that starts
+      # the process does, in the simulator's own log. That log is read from inside the simulator,
+      # which a test run leaves shut down, so it is started again. What crashed meanwhile left
+      # a report on the machine.
+      - name: Show what the simulator's system said about web processes
+        if: ${{ failure() && (steps.iphone.outcome == 'failure' || steps.ipad.outcome == 'failure') }}
+        run: |
+          for TESTED in "$SIMULATOR" "$IPAD_SIMULATOR"; do
+            [ -n "$TESTED" ] || continue
+            echo "::group::Simulator $TESTED"
+            xcrun simctl bootstatus "$TESTED" -b 2>&1 | tail -n 2 || true
+            xcrun simctl spawn "$TESTED" log show --last 60m --style compact \
+              --predicate '(process == "runningboardd" OR process == "launchd_sim" OR subsystem CONTAINS[c] "extensionkit" OR subsystem CONTAINS[c] "extensionfoundation" OR subsystem CONTAINS[c] "browserenginekit") AND eventMessage CONTAINS[c] "WebContent"' \
+              > system.log 2>&1 || true
+            wc -l system.log || true
+            head -n 200 system.log || true
+            echo "[...]"
+            tail -n 200 system.log || true
+            xcrun simctl shutdown "$TESTED" 2>&1 || true
+            echo "::endgroup::"
+          done
+          echo "::group::Crash reports on the machine, newest first"
+          ls -lt "$HOME/Library/Logs/DiagnosticReports" 2>&1 | head -n 40 || true
+          echo "::endgroup::"
+
+      # A delegate method whose signature differs from the SDK's is not an error: the compiler
+      # says it "nearly matches" and WebKit never calls it.
+      - name: Every delegate method matches the SDK
+        run: |
+          if grep -n "nearly matches" test.log; then
+            echo "::error::A delegate method does not match the SDK's signature and would never be called."
+            exit 1
+          fi
+
+      - name: Build for iPhone, without a signature
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Longform.xcodeproj -scheme Longform -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/device \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | grep -E "error:|warning:|\*\* BUILD" || true
+          grep -q "\*\* BUILD SUCCEEDED \*\*" build.log
+
+      - name: Show the end of the log
+        if: failure()
+        run: tail -n 150 build.log || true
+
+      - name: Package as an .ipa
+        if: matrix.keep
+        run: |
+          APP=build/device/Build/Products/Release-iphoneos/Longform.app
+          test -d "$APP"
+          # What the app cannot work without.
+          test -f "$APP/longform.user.js"
+          test -f "$APP/ContentRules.json"
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$APP/Info.plist" | grep -qx audio
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist"
+          lipo -archs "$APP/Longform" | grep -qw arm64
+          rm -rf package && mkdir -p package/Payload
+          cp -R "$APP" package/Payload/
+          (cd package && zip -qry ../Longform-unsigned.ipa Payload)
+          ls -l Longform-unsigned.ipa
+          unzip -l Longform-unsigned.ipa | tail -n 3
+
+      - name: Keep the .ipa
+        if: matrix.keep
+        uses: actions/upload-artifact@v4
+        with:
+          name: Longform-unsigned-ipa
+          path: longform/ios/Longform-unsigned.ipa
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: [engine, app]
+    if: startsWith(github.ref, 'refs/tags/longform-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Longform-unsigned-ipa
+
+      - name: Create the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Longform ${{ github.ref_name }}
+          prerelease: true
+          files: Longform-unsigned.ipa
+          fail_on_unmatched_files: true
+          body: |
+            Longform for iPhone and iPad: YouTube's mobile site in an app of your own, without ads and
+            Shorts, with picture in picture and background play. Not made by or connected with YouTube
+            or Google.
+
+            **Pre-release:** the app passes its tests in iPhone and iPad simulators of iOS 18, 26 and 27,
+            but has not yet been tried on a real iPhone (picture in picture, background sound, lock
+            screen controls, signing in).
+
+            **Install:** `Longform-unsigned.ipa` has no signature. Sign and install it with your own
+            Apple ID using Sideloadly, AltStore or SideStore, then turn on Developer Mode and trust your
+            profile on the phone. With a free Apple ID the app has to be renewed every 7 days.
+
+            Full instructions, what has and has not been checked, and the limits: longform/README.md.

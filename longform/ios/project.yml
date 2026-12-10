@@ -1,0 +1,86 @@
+name: Longform
+options:
+  bundleIdPrefix: com.longform.personal
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Longform:
+    type: application
+    platform: iOS
+    sources:
+      - path: Longform
+      # The filter script is shared with the Safari userscript, so it lives outside the app folder.
+      - path: ../engine/longform.user.js
+        buildPhase: resources
+    info:
+      path: Longform/Info.plist
+      properties:
+        CFBundleDisplayName: Longform
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        # Lets the page's audio continue when the app is in the background or the phone is locked.
+        UIBackgroundModes:
+          - audio
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+          UISceneConfigurations:
+            UIWindowSceneSessionRoleApplication:
+              - UISceneConfigurationName: Default
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).SceneDelegate
+        UIApplicationShortcutItems:
+          - UIApplicationShortcutItemType: com.longform.personal.settings
+            UIApplicationShortcutItemTitle: Settings
+            UIApplicationShortcutItemIconSymbolName: gearshape
+        CFBundleURLTypes:
+          - CFBundleURLName: com.longform.personal.app
+            CFBundleURLSchemes:
+              - longform
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.longform.personal.app
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  # Run inside the app, in the simulator: the delegate methods WebKit looks up by name, the
+  # blocking rules through WebKit's compiler, and the filter script in a real web view.
+  LongformTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: LongformTests
+    dependencies:
+      - target: Longform
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.longform.personal.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Longform.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Longform
+        BUNDLE_LOADER: $(TEST_HOST)
+schemes:
+  Longform:
+    build:
+      targets:
+        Longform: all
+        LongformTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - LongformTests
+    archive:
+      config: Release
