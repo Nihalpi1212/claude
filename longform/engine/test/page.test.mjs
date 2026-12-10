@@ -406,6 +406,21 @@ for (const name of wanted) {
       assert.ok(first.width >= 40 && first.height >= 40, 'large enough to tap');
       assert.equal(first.label, 'Picture in picture');
 
+      // The site hides its controls in one of two ways. Hidden, the button takes no touches.
+      const hidden = await page.evaluate(() => {
+        const b = document.getElementById('longform-pip');
+        const controls = document.getElementById('player-control-container');
+        const out = { shown: getComputedStyle(b).pointerEvents };
+        controls.style.pointerEvents = 'none';
+        out.deaf = getComputedStyle(b).pointerEvents;
+        controls.style.pointerEvents = '';
+        controls.style.visibility = 'hidden';
+        out.invisible = getComputedStyle(b).visibility;
+        controls.style.visibility = '';
+        return out;
+      });
+      assert.deepEqual(hidden, { shown: 'auto', deaf: 'none', invisible: 'hidden' });
+
       // The site redraws its controls and the button is gone with them.
       await page.evaluate(() => {
         const row = document.querySelector('.player-controls-top');

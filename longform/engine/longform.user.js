@@ -522,10 +522,13 @@
   // "Open App" buttons. In the app they lead nowhere; in Safari they leave the page.
   const APP_LINK_SELECTORS = ['a[href^="vnd.youtube:"]', 'ytm-button-renderer:has(> a[href^="vnd.youtube:"])'];
 
+  // Among the player's own buttons, the button takes touches when they do: the site hides its
+  // controls by making them invisible, or see-through and deaf to touches, and the button must
+  // not be the one thing there that still answers.
   const BUTTON_CSS = [
     '#longform-pip{-webkit-appearance:none;appearance:none;background:none;border:0;margin:0;padding:0;',
     'min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center;',
-    'color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;pointer-events:auto}',
+    'color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}',
     '#longform-pip svg{width:24px;height:24px;display:block;fill:currentColor;pointer-events:none;',
     'filter:drop-shadow(0 0 2px rgba(0,0,0,.5))}',
     '#longform-pip.longform-floating{position:absolute;top:4px;left:4px;z-index:70;opacity:0;',

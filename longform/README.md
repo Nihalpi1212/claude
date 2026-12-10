@@ -94,7 +94,8 @@ scripts, and whether a userscript manager can do that on YouTube in current Safa
 * **Picture in picture**: the button with two rectangles at the top of the player's controls. Tap
   the video to show the controls.
 * **Background play**: start a video and leave the app or lock the phone. The picture stops; the
-  sound goes on. Pause it yourself and it stays paused.
+  sound goes on. A video that you paused, in the app, in Control Centre or on the lock screen,
+  stays paused, and so does one that had already stopped when you left.
 * **Links**: `longform://watch?v=<id>` and `longform://open?url=<a YouTube link>` open in the app,
   for use from the Shortcuts app.
 * Each of the four changes has its own switch. A switch takes effect when you close the settings;
@@ -121,6 +122,15 @@ one file, `engine/longform.user.js`, and the app can fetch a newer one without b
   you, use the app signed out.
 * Not included: downloads, skipping sponsored segments, casting to a television other than through
   AirPlay.
+* Signing in works for accounts that sign in on Google's own pages. An account of a company or
+  a school that signs in on that organisation's page is sent to Safari, and cannot be signed in
+  to in the app.
+* The app does not remember where you were. When iOS has closed it in the background, it opens on
+  YouTube's home page again; when iOS has closed only the page, the page is loaded again from its
+  start.
+* iOS pauses a video as its app leaves the screen, and the app undoes that one pause. It cannot
+  tell that pause from another one the phone makes in the same few seconds: pull out wired
+  headphones right after locking the phone, and the sound comes back.
 * The app keeps no data of its own and sends nothing anywhere. Cookies and site data are YouTube's,
   kept by the system's web view; **Sign out and erase site data** in the settings removes them.
 

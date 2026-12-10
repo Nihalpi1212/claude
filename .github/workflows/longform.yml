@@ -20,9 +20,11 @@ on:
 permissions:
   contents: read
 
+# One run at a time for a branch. A run that has started is let finish, also when a newer
+# commit follows: what it says about its own commit is still wanted. The newer one waits.
 concurrency:
   group: longform-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   engine:

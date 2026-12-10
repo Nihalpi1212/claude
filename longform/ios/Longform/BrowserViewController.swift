@@ -18,6 +18,10 @@ final class BrowserViewController: UIViewController {
     let media = MediaCoordinator()
 
     private(set) var webView: WKWebView?
+    /// The web view's place on the screen. For fullscreen WebKit takes a web view out of the
+    /// view it is in and later puts it back by its frame; layout constraints on the web view
+    /// itself do not survive that. So this view has the constraints, and the web view fills it.
+    private let pagePlace = UIView()
     private var settings = AppSettings.load()
     private var engine: EngineSource?
     private var ruleList: WKContentRuleList?
@@ -129,8 +133,12 @@ final class BrowserViewController: UIViewController {
             // A personal app: its owner may look inside with Safari's Web Inspector.
             webView.isInspectable = true
         }
-        webView.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(webView)
+        pagePlace.translatesAutoresizingMaskIntoConstraints = false
+        pagePlace.backgroundColor = .clear
+        view.addSubview(pagePlace)
+        webView.frame = pagePlace.bounds
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        pagePlace.addSubview(webView)
 
         progressView.translatesAutoresizingMaskIntoConstraints = false
         progressView.trackTintColor = .clear
@@ -140,10 +148,10 @@ final class BrowserViewController: UIViewController {
 
         let guide = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            webView.topAnchor.constraint(equalTo: guide.topAnchor),
-            webView.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
-            webView.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
+            pagePlace.topAnchor.constraint(equalTo: guide.topAnchor),
+            pagePlace.leadingAnchor.constraint(equalTo: guide.leadingAnchor),
+            pagePlace.trailingAnchor.constraint(equalTo: guide.trailingAnchor),
+            pagePlace.bottomAnchor.constraint(equalTo: guide.bottomAnchor),
             progressView.topAnchor.constraint(equalTo: guide.topAnchor),
             progressView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             progressView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -172,6 +180,10 @@ final class BrowserViewController: UIViewController {
             webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
                 let url = webView.url
                 DispatchQueue.main.async { self?.urlChanged(to: url) }
+            },
+            webView.observe(\.fullscreenState, options: [.new]) { [weak self] webView, _ in
+                let isOver = webView.fullscreenState == .notInFullscreen
+                DispatchQueue.main.async { if isOver { self?.fillPagePlace() } }
             },
         ]
 
@@ -212,6 +224,14 @@ final class BrowserViewController: UIViewController {
             pageIsDark = (0.299 * red + 0.587 * green + 0.114 * blue) < 0.5
         }
         setNeedsStatusBarAppearanceUpdate()
+    }
+
+    /// After fullscreen the web view is back in its place with the frame WebKit gave it. Should
+    /// that frame ever be off, the web view is given the whole of its place again.
+    private func fillPagePlace() {
+        guard let webView, webView.superview === pagePlace else { return }
+        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        webView.frame = pagePlace.bounds
     }
 
     private func urlChanged(to url: URL?) {
@@ -505,7 +525,11 @@ extension BrowserViewController: WKUIDelegate {
         guard let url = navigationAction.request.url else { return nil }
         switch route(url, isMainFrame: true) {
         case .allow:
-            webView.load(navigationAction.request)
+            // A window asked for without an address (about:blank, to be filled in later) has
+            // nothing to show, and loading it here would wipe the one page there is.
+            if ["http", "https"].contains(url.scheme?.lowercased() ?? "") {
+                webView.load(navigationAction.request)
+            }
         case .rewrite(let target):
             webView.load(URLRequest(url: target))
         case .external:
