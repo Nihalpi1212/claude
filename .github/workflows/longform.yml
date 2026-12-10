@@ -182,17 +182,29 @@ jobs:
         run: tail -n 150 test-ipad.log || true
 
       # A web view that waits for its process says nothing about why: the system that starts
-      # the process does, in the simulator's own log.
+      # the process does, in the simulator's own log. That log is read from inside the simulator,
+      # which a test run leaves shut down, so it is started again. What crashed meanwhile left
+      # a report on the machine.
       - name: Show what the simulator's system said about web processes
         if: ${{ failure() && (steps.iphone.outcome == 'failure' || steps.ipad.outcome == 'failure') }}
         run: |
           for TESTED in "$SIMULATOR" "$IPAD_SIMULATOR"; do
+            [ -n "$TESTED" ] || continue
             echo "::group::Simulator $TESTED"
-            xcrun simctl spawn "$TESTED" log show --last 20m --style compact \
+            xcrun simctl bootstatus "$TESTED" -b 2>&1 | tail -n 2 || true
+            xcrun simctl spawn "$TESTED" log show --last 60m --style compact \
               --predicate '(process == "runningboardd" OR process == "launchd_sim" OR subsystem CONTAINS[c] "extensionkit" OR subsystem CONTAINS[c] "extensionfoundation" OR subsystem CONTAINS[c] "browserenginekit") AND eventMessage CONTAINS[c] "WebContent"' \
-              2>&1 | tail -n 400 || true
+              > system.log 2>&1 || true
+            wc -l system.log || true
+            head -n 200 system.log || true
+            echo "[...]"
+            tail -n 200 system.log || true
+            xcrun simctl shutdown "$TESTED" 2>&1 || true
             echo "::endgroup::"
           done
+          echo "::group::Crash reports on the machine, newest first"
+          ls -lt "$HOME/Library/Logs/DiagnosticReports" 2>&1 | head -n 40 || true
+          echo "::endgroup::"
 
       # A delegate method whose signature differs from the SDK's is not an error: the compiler
       # says it "nearly matches" and WebKit never calls it.

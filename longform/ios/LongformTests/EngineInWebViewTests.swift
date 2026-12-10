@@ -6,14 +6,24 @@ import XCTest
 /// it, against a page that takes its data the ways YouTube's mobile site does. Nothing is fetched
 /// from the network: the page's `fetch` is answered by a script of the test's.
 final class EngineInWebViewTests: XCTestCase {
+    /// Keeps what one test's page says. The tests share a web view, so a recorder hears nothing
+    /// until its own page has said that it began: whatever the page before it still had to say
+    /// is not this page's.
     private final class Recorder: NSObject, WKScriptMessageHandler {
         var fromEngine: [[String: Any]] = []
+        var pageBegan = false
         var pageIsDone = false
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == "test" {
-                pageIsDone = true
-            } else if let body = message.body as? [String: Any] {
+                if message.body as? String == "begin" {
+                    pageBegan = true
+                    fromEngine = []
+                    pageIsDone = false
+                } else if pageBegan {
+                    pageIsDone = true
+                }
+            } else if pageBegan, let body = message.body as? [String: Any] {
                 fromEngine.append(body)
             }
         }
@@ -46,7 +56,6 @@ final class EngineInWebViewTests: XCTestCase {
     func testThePageGetsItsDataWithoutAdsOrShorts() throws {
         let recorder = Recorder()
         let webView = try makeWebView(settings: everythingOn, recorder: recorder)
-        defer { webView.removeFromSuperview() }
         try load(Self.page, in: webView, recorder: recorder)
 
         let seen = try XCTUnwrap(try json("JSON.stringify(window.__seen)", in: webView) as? [String: Any])
@@ -116,7 +125,6 @@ final class EngineInWebViewTests: XCTestCase {
     func testTheEngineAndTheAppTalk() throws {
         let recorder = Recorder()
         let webView = try makeWebView(settings: everythingOn, recorder: recorder)
-        defer { webView.removeFromSuperview() }
         try load(Self.page, in: webView, recorder: recorder)
         let engine = try XCTUnwrap(EngineStore.bundled())
 
@@ -157,7 +165,6 @@ final class EngineInWebViewTests: XCTestCase {
         settings.pipButton = false
         let recorder = Recorder()
         let webView = try makeWebView(settings: settings, recorder: recorder)
-        defer { webView.removeFromSuperview() }
         try load(Self.page, in: webView, recorder: recorder)
 
         let seen = try XCTUnwrap(try json("JSON.stringify(window.__seen)", in: webView) as? [String: Any])
@@ -178,21 +185,41 @@ final class EngineInWebViewTests: XCTestCase {
 
     // MARK: Helpers
 
-    /// The app has one configuration for its whole life, and so one set of web processes: a
-    /// configuration brings its own. These tests share one too, rather than start a set of
-    /// processes for every test and drop it a second later.
-    @MainActor private static let configuration = WKWebViewConfiguration()
+    /// One web view for all of these tests, as the app has one for its whole life. (With a web
+    /// view of its own for every test, each opened as the one before it was closed, the third
+    /// one waited minutes for its process in every run in the iOS 27 simulator, and the second
+    /// one half a minute in one run in the iOS 18 simulator.)
+    @MainActor private static var shared: WKWebView?
 
-    /// A web view set up as the app sets its own up, plus the test's stand-in for the network.
-    /// What a page keeps and what is injected into it are new for every test.
+    /// After the last of these tests the web view leaves the app's window. It is not closed.
+    override class func tearDown() {
+        MainActor.assumeIsolated {
+            let webView = EngineInWebViewTests.shared
+            webView?.removeFromSuperview()
+        }
+        super.tearDown()
+    }
+
+    /// The tests' web view, set up as the app sets its own up, plus the test's stand-in for the
+    /// network. What is injected is the test's own: it is changed the way the app changes it
+    /// when a setting changes, and the page loaded after that gets it. Nothing a page keeps
+    /// outlasts the test run.
     @MainActor
     private func makeWebView(settings: AppSettings, recorder: Recorder) throws -> WKWebView {
         let engine = try XCTUnwrap(EngineStore.bundled(), "the filter script is missing from the app")
-        let configuration = Self.configuration
-        configuration.websiteDataStore = .nonPersistent()
-        configuration.userContentController = WKUserContentController()
-        configuration.allowsInlineMediaPlayback = true
-        let content = configuration.userContentController
+        let webView: WKWebView
+        if let shared = Self.shared {
+            webView = shared
+        } else {
+            let configuration = WKWebViewConfiguration()
+            configuration.websiteDataStore = .nonPersistent()
+            configuration.allowsInlineMediaPlayback = true
+            webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: configuration)
+            Self.shared = webView
+        }
+        let content = webView.configuration.userContentController
+        content.removeAllUserScripts()
+        content.removeAllScriptMessageHandlers()
         content.add(recorder, name: BrowserViewController.messageName)
         content.add(recorder, name: "test")
         content.addUserScript(WKUserScript(source: Self.network, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -200,10 +227,12 @@ final class EngineInWebViewTests: XCTestCase {
             source: EngineStore.script(from: engine, settings: settings),
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true))
-        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 700), configuration: configuration)
-        // In a window, so that the page's timers run as they do on screen.
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        scenes.flatMap(\.windows).first?.addSubview(webView)
+        // In a window, so that the page's timers run as they do on screen: from the first of
+        // these tests to the last, as the app's own stays on screen.
+        if webView.window == nil {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            scenes.flatMap(\.windows).first?.addSubview(webView)
+        }
         return webView
     }
 
@@ -338,10 +367,12 @@ final class EngineInWebViewTests: XCTestCase {
 
     // MARK: The stand-in for YouTube
 
-    /// Runs before the engine, as the first script of the page: answers `fetch` with responses
-    /// shaped like YouTube's, and keeps a list of everything that went wrong in the page.
+    /// Runs before the engine, as the first script of the page: says that a new page has begun,
+    /// answers `fetch` with responses shaped like YouTube's, and keeps a list of everything that
+    /// went wrong in the page.
     private static let network = #"""
     (function () {
+      try { window.webkit.messageHandlers.test.postMessage('begin'); } catch (error) {}
       var filler = new Array(601).join('x');
       function reel(id) {
         return {
