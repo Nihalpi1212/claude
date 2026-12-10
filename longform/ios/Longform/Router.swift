@@ -15,7 +15,8 @@ enum Route: Equatable {
 enum Router {
     static let home = URL(string: "https://m.youtube.com/")!
 
-    static func decide(url: URL, isMainFrame: Bool, hideShorts: Bool) -> Route {
+    /// `isBackForward`: the person is going back or forward through pages they have been on.
+    static func decide(url: URL, isMainFrame: Bool, hideShorts: Bool, isBackForward: Bool = false) -> Route {
         guard let scheme = url.scheme?.lowercased() else { return .block }
         switch scheme {
         case "http", "https":
@@ -35,7 +36,11 @@ enum Router {
 
         if isYouTube(host) {
             if hideShorts, let target = watchURL(forShortsURL: url) {
-                return .rewrite(target)
+                // A Shorts address that is already among the pages gone through: loading the
+                // video instead would add a page after it, and every way back would lead onto
+                // it again. It is let through, and the video is put in its place there (by the
+                // engine as the page starts, or else by the app once the address is reached).
+                return isBackForward ? .allow : .rewrite(target)
             }
             return .allow
         }

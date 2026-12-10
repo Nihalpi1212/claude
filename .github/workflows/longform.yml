@@ -131,7 +131,7 @@ jobs:
             -project Longform.xcodeproj -scheme Longform \
             -destination "id=$SIMULATOR" \
             -derivedDataPath build/test \
-            2>&1 | tee test.log | grep -E "error:|warning:|Test Case .* (passed|failed)|Test Suite .* (passed|failed)|Executed [0-9]+ tests|\*\* TEST" || true
+            2>&1 | tee test.log | grep -E "error:|warning:|Test Case .* (passed|failed|skipped)|Test skipped|Longform tests:|Test Suite .* (passed|failed)|Executed [0-9]+ tests|\*\* TEST" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" test.log
 
       - name: Show the end of the log

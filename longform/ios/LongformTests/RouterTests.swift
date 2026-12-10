@@ -38,6 +38,20 @@ final class RouterTests: XCTestCase {
         XCTAssertNil(Router.watchURL(forShortsURL: url("https://m.youtube.com/@channel/shorts")))
     }
 
+    func testGoingBackOntoAShortDoesNotAddAPageAfterIt() {
+        // Loading the video instead would shut the way back past the Short: every swipe back
+        // would land on it and be sent forward again.
+        let short = url("https://m.youtube.com/shorts/abcdefghijk")
+        XCTAssertEqual(Router.decide(url: short, isMainFrame: true, hideShorts: true, isBackForward: true), .allow)
+        XCTAssertEqual(
+            Router.decide(url: short, isMainFrame: true, hideShorts: true, isBackForward: false),
+            .rewrite(url("https://m.youtube.com/watch?v=abcdefghijk")))
+        // Everything else is decided as it is for a link.
+        XCTAssertEqual(
+            Router.decide(url: url("https://example.com/"), isMainFrame: true, hideShorts: true, isBackForward: true),
+            .external)
+    }
+
     func testSignInStaysInTheApp() {
         for address in [
             "https://accounts.google.com/ServiceLogin?service=youtube",

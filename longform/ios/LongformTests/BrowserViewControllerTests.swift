@@ -73,7 +73,61 @@ final class BrowserViewControllerTests: XCTestCase {
         XCTAssertEqual(try json("JSON.stringify(document.title)", in: webView) as? String, "Stand-in for a watch page")
         XCTAssertFalse(browser.isShowingError)
 
-        XCTAssertEqual(try json("JSON.stringify(window.__errors)", in: webView) as? [String], [])
+        // Nothing threw in the page. Only the system's own scripts ask the stand-in player anything.
+        let asked = try json("JSON.stringify(window.__playerCalls || [])", in: webView) as? [String] ?? []
+        if !asked.isEmpty { print("Longform tests: the stand-in player was asked \(asked)") }
+        XCTAssertEqual(try json("JSON.stringify(window.__errors)", in: webView) as? [String], [],
+                       "the stand-in player was asked \(asked)")
+    }
+
+    /// WebKit takes the web view out of the app's screen for fullscreen and puts it back after.
+    /// It has to come back to its place and go on following the screen: turning the phone is
+    /// what one does around fullscreen.
+    @MainActor
+    func testTheWebViewKeepsItsPlaceAfterFullscreen() throws {
+        let (browser, isTheAppsOwn) = theAppsBrowser()
+        defer { if !isTheAppsOwn { browser.view.removeFromSuperview() } }
+        waitUntil("the app has built its web view", timeout: 90) { browser.webView != nil }
+        let webView = try XCTUnwrap(browser.webView)
+        defer { webView.loadHTMLString("", baseURL: nil) }
+
+        webView.loadHTMLString(Self.fullscreenPage, baseURL: URL(string: "https://m.youtube.com/watch?v=abcdefghijk")!)
+        waitUntil("the page has loaded", timeout: 60) {
+            (try? self.json("JSON.stringify(document.title)", in: webView) as? String) == "Stand-in for fullscreen"
+        }
+        browser.view.layoutIfNeeded()
+        let home = try XCTUnwrap(webView.superview)
+        assertFillsThePagesSpace(webView, in: browser, "before fullscreen")
+        // Where an element cannot go fullscreen, a video does so by itself and the web view
+        // stays where it is: nothing to test.
+        guard try json("JSON.stringify(window.__fullscreen.offered)", in: webView) as? Bool == true else {
+            throw XCTSkip("this iOS offers a page in a web view no fullscreen for an element")
+        }
+
+        // A script the app runs counts as the person's own doing, which fullscreen asks for.
+        _ = try json("window.__fullscreen.enter()", in: webView)
+        waitQuietly(timeout: 30) { webView.fullscreenState == .inFullscreen }
+        guard webView.fullscreenState == .inFullscreen else {
+            let said = (try? json("JSON.stringify(window.__fullscreen.failure)", in: webView)) as? String
+            throw XCTSkip("the page was not taken to fullscreen here: state \(webView.fullscreenState.rawValue), "
+                + "the page says \"\(said ?? "nothing")\"")
+        }
+        print("Longform tests: the page is in fullscreen; the web view is in \(String(describing: webView.superview))")
+        _ = try json("window.__fullscreen.leave()", in: webView)
+        waitUntil("the page has left fullscreen", timeout: 30) { webView.fullscreenState == .notInFullscreen }
+        guard webView.fullscreenState == .notInFullscreen else { return }
+
+        XCTAssertTrue(webView.superview === home, "the web view did not come back to where it was")
+        browser.view.setNeedsLayout()
+        browser.view.layoutIfNeeded()
+        assertFillsThePagesSpace(webView, in: browser, "after fullscreen")
+
+        // The space for the page changes, as it does when the phone is turned.
+        browser.additionalSafeAreaInsets = UIEdgeInsets(top: 30, left: 10, bottom: 20, right: 0)
+        defer { browser.additionalSafeAreaInsets = .zero }
+        browser.view.setNeedsLayout()
+        browser.view.layoutIfNeeded()
+        assertFillsThePagesSpace(webView, in: browser, "after fullscreen, when the space changes")
     }
 
     // MARK: Helpers
@@ -104,6 +158,27 @@ final class BrowserViewControllerTests: XCTestCase {
         XCTAssertTrue(condition(), "timed out waiting until \(what)")
     }
 
+    /// Lets the main run loop turn until `condition` holds or the time is up.
+    @MainActor
+    private func waitQuietly(timeout: TimeInterval, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+    }
+
+    /// The page has the whole screen but the edges the system keeps (the notch, the home bar).
+    @MainActor
+    private func assertFillsThePagesSpace(_ webView: WKWebView, in browser: BrowserViewController, _ when: String,
+                                          file: StaticString = #filePath, line: UInt = #line) {
+        let has = webView.convert(webView.bounds, to: browser.view)
+        let wanted = browser.view.safeAreaLayoutGuide.layoutFrame
+        let off = max(abs(has.minX - wanted.minX), abs(has.minY - wanted.minY),
+                      abs(has.maxX - wanted.maxX), abs(has.maxY - wanted.maxY))
+        XCTAssertLessThanOrEqual(off, 1, "\(when): the web view is at \(has), the space for the page is \(wanted)",
+                                 file: file, line: line)
+    }
+
     /// Runs `script`, which must produce JSON text, in the page and returns what the text holds.
     @MainActor
     private func json(_ script: String, in webView: WKWebView) throws -> Any? {
@@ -119,6 +194,53 @@ final class BrowserViewControllerTests: XCTestCase {
         return try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
     }
 
+    /// A page whose player asks for fullscreen the way YouTube's does: for the element around the
+    /// video, not for the video itself.
+    private static let fullscreenPage = #"""
+    <!doctype html>
+    <html lang="en"><head><meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Stand-in for fullscreen</title>
+    <script>
+    """# + EngineInWebViewTests.standInTools + #"""
+    </script>
+    </head><body>
+    <div id="player-container-id" style="position:relative;width:320px;height:180px;background:#000">
+      <div id="movie_player"><video playsinline muted></video></div>
+    </div>
+    <script>
+    window.__answer(document.getElementById('movie_player'));
+    (function () {
+      var player = document.getElementById('player-container-id');
+      var enter = player.requestFullscreen || player.webkitRequestFullscreen;
+      var leave = document.exitFullscreen || document.webkitExitFullscreen;
+      var state = window.__fullscreen = {
+        offered: !!enter && (document.fullscreenEnabled === true || document.webkitFullscreenEnabled === true),
+        failure: '',
+        enter: function () {
+          try {
+            var asked = enter.call(player);
+            if (asked && asked.catch) asked.catch(function (error) { state.failure = String(error); });
+          } catch (error) {
+            state.failure = String(error);
+          }
+          return '1';
+        },
+        leave: function () {
+          try {
+            var asked = leave.call(document);
+            if (asked && asked.catch) asked.catch(function (error) { state.failure = String(error); });
+          } catch (error) {
+            state.failure = String(error);
+          }
+          return '1';
+        }
+      };
+    })();
+    </script>
+    </body></html>
+    """#
+
     /// A page that forbids building HTML from text, as YouTube's does, and takes its first data
     /// the two ways a freshly loaded YouTube page does.
     private static let page = #"""
@@ -127,8 +249,9 @@ final class BrowserViewControllerTests: XCTestCase {
     <meta http-equiv="Content-Security-Policy" content="require-trusted-types-for 'script'">
     <title>Stand-in for a watch page</title>
     <script>
+    """# + EngineInWebViewTests.standInTools + #"""
     window.__errors = [];
-    window.addEventListener('error', function (event) { window.__errors.push('error: ' + event.message); });
+    window.addEventListener('error', function (event) { window.__errors.push('error: ' + event.message + window.__from(event)); });
     window.addEventListener('unhandledrejection', function (event) { window.__errors.push('rejection: ' + event.reason); });
     document.addEventListener('securitypolicyviolation', function (event) { window.__errors.push('policy: ' + event.violatedDirective); });
     var filler = new Array(601).join('x');
@@ -146,6 +269,7 @@ final class BrowserViewControllerTests: XCTestCase {
       <div id="movie_player"><video playsinline muted></video></div>
       <div id="player-control-container"><div class="player-controls-top"><button class="icon-button">gear</button></div></div>
     </div>
+    <script>window.__answer(document.getElementById('movie_player'));</script>
     <ad-slot-renderer id="ad">ad</ad-slot-renderer>
     <script>
     (function () {

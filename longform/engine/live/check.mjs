@@ -405,8 +405,19 @@ async function main() {
     await keep('5-handed-to-the-page.json', paged.handed && paged.handed.text);
     const whole = { requests: paged.requests, raw: paged.raw === null ? null : wordsOf(paged.raw),
       handed: paged.handed && { ...wordsOf(paged.handed.text), status: paged.handed.status } };
+    const added = injectedPages[injectedPages.length - 1];
     if (whole.requests === 0) {
       info('the page did not come through XMLHttpRequest this time, so this path was not exercised', { injectedPages });
+    } else if (!added || added.error) {
+      // The test asks for the page itself to add to it, and YouTube can answer that request
+      // differently from the browser's own (with a document, not with data).
+      info('the test could not add ads and Shorts to the page that came through XMLHttpRequest this time, so taking them out of it was not exercised',
+        { injectedPages, sent: brief(whole.raw) });
+      check('that page was handed over whole', clean(whole.handed) && whole.raw && whole.handed.bytes === whole.raw.bytes, brief(whole.handed));
+      check('the real page accepted it and shows the video', thirdCensus.watchPage && videoOf(thirdCensus.url) === videoOf(third) && thirdCensus.videos.all >= 3,
+        { url: thirdCensus.url, title: thirdCensus.title, videos: thirdCensus.videos });
+      check('no ad or Shorts element was made from that page', thirdCensus.adElements.all === 0 && thirdCensus.shortsShelves.all === 0 && thirdCensus.shortsLockups.all === 0,
+        { ads: thirdCensus.adElements, shelves: thirdCensus.shortsShelves, lockups: thirdCensus.shortsLockups });
     } else {
       check('the test did add ads and Shorts to the page that came through XMLHttpRequest', injectedPages.length > 0 && injectedPages[injectedPages.length - 1].ads >= 1 && whole.raw && whole.raw.ads >= 1 && whole.raw.shorts >= 1,
         { injectedPages, sent: brief(whole.raw) });

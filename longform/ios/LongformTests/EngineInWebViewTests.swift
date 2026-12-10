@@ -109,8 +109,7 @@ final class EngineInWebViewTests: XCTestCase {
         XCTAssertEqual(seen["navigateVideo"] as? String, "abcdefghijk")
         XCTAssertEqual(seen["linkTo"] as? String, "/watch?v=abcdefghijk&t=9")
 
-        // Nothing threw, and nothing the site's rules forbid was done.
-        XCTAssertEqual(try json("JSON.stringify(window.__errors)", in: webView) as? [String], [])
+        try assertNothingWentWrong(in: webView)
     }
 
     @MainActor
@@ -146,7 +145,7 @@ final class EngineInWebViewTests: XCTestCase {
         waitUntil("the picture in picture button is placed", timeout: 10) {
             (try? self.json("JSON.stringify(!!document.querySelector('.player-controls-top > #longform-pip'))", in: webView) as? Bool) == true
         }
-        XCTAssertEqual(try json("JSON.stringify(window.__errors)", in: webView) as? [String], [])
+        try assertNothingWentWrong(in: webView)
     }
 
     @MainActor
@@ -174,7 +173,7 @@ final class EngineInWebViewTests: XCTestCase {
         XCTAssertNotEqual(seen["shortDisplay"] as? String, "none")
         XCTAssertEqual(seen["navigateTo"] as? String, "/shorts/abcdefghijk")
         XCTAssertNotNil(recorder.last("ready"))
-        XCTAssertEqual(try json("JSON.stringify(window.__errors)", in: webView) as? [String], [])
+        try assertNothingWentWrong(in: webView)
     }
 
     // MARK: Helpers
@@ -203,9 +202,77 @@ final class EngineInWebViewTests: XCTestCase {
 
     @MainActor
     private func load(_ html: String, in webView: WKWebView, recorder: Recorder) throws {
-        webView.loadHTMLString(html, baseURL: URL(string: "https://m.youtube.com/watch?v=abcdefghijk")!)
-        waitUntil("the page has read its data", timeout: 60) { recorder.pageIsDone }
-        guard recorder.pageIsDone else { throw XCTSkip("the page never finished; see the failure above") }
+        let address = URL(string: "https://m.youtube.com/watch?v=abcdefghijk")!
+        let loading = Loading()
+        webView.navigationDelegate = loading
+        defer { webView.navigationDelegate = nil }
+        webView.loadHTMLString(html, baseURL: address)
+        // A page whose process is gone, or that has not even begun after this long, has nothing
+        // to run in. The app loads its page again when that happens, and so does the test: once,
+        // and it says so.
+        waitQuietly(timeout: 20) { recorder.pageIsDone || loading.began || loading.lostItsProcess }
+        if !recorder.pageIsDone, loading.lostItsProcess || !loading.began {
+            print("Longform tests: the page had nothing to run in (\(loading.events)); loading it again")
+            loading.events.append("loaded again")
+            webView.loadHTMLString(html, baseURL: address)
+        }
+        waitQuietly(timeout: 60) { recorder.pageIsDone }
+        guard recorder.pageIsDone else {
+            let page = try? json("JSON.stringify({ seen: window.__seen || null, errors: window.__errors || null, "
+                + "state: document.readyState, title: document.title, at: location.href })", in: webView)
+            XCTFail("the page never finished. Loading: \(loading.events). The page: \(page ?? "does not answer")")
+            throw XCTSkip("the page never finished; see the failure above")
+        }
+    }
+
+    /// Nothing threw in the page, and nothing the site's rules forbid was done. What the
+    /// stand-in player was asked is said too: only the system's own scripts ask it anything.
+    @MainActor
+    private func assertNothingWentWrong(in webView: WKWebView, line: UInt = #line) throws {
+        let asked = try json("JSON.stringify(window.__playerCalls || [])", in: webView) as? [String] ?? []
+        if !asked.isEmpty { print("Longform tests: the stand-in player was asked \(asked)") }
+        XCTAssertEqual(try json("JSON.stringify(window.__errors)", in: webView) as? [String], [],
+                       "the stand-in player was asked \(asked)", line: line)
+    }
+
+    /// What became of a page's loading, in order.
+    private final class Loading: NSObject, WKNavigationDelegate {
+        var events: [String] = []
+        var began: Bool { events.contains("committed") }
+        var lostItsProcess: Bool { events.last == "its process ended" }
+
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            events.append("started")
+        }
+
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            events.append("committed")
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            events.append("finished")
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            events.append("failed: \(error.localizedDescription)")
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            events.append("failed before it began: \(error.localizedDescription)")
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            events.append("its process ended")
+        }
+    }
+
+    /// Lets the main run loop turn until `condition` holds or the time is up.
+    @MainActor
+    private func waitQuietly(timeout: TimeInterval, _ condition: () -> Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while !condition(), Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
     }
 
     /// Lets the main run loop turn until `condition` holds.
@@ -334,9 +401,43 @@ final class EngineInWebViewTests: XCTestCase {
         return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'application/json; charset=UTF-8' } }));
       };
       window.__errors = [];
-      window.addEventListener('error', function (event) { window.__errors.push('error: ' + event.message); });
+      window.addEventListener('error', function (event) { window.__errors.push('error: ' + event.message + window.__from(event)); });
       window.addEventListener('unhandledrejection', function (event) { window.__errors.push('rejection: ' + event.reason); });
       document.addEventListener('securitypolicyviolation', function (event) { window.__errors.push('policy: ' + event.violatedDirective); });
+    })();
+    """# + standInTools
+
+    /// For every stand-in page of these tests. `__from` says which script an error came from:
+    /// the system runs scripts of its own in YouTube's pages. `__answer` gives a player element
+    /// the calls YouTube's own player element takes, and keeps what was asked of it: iOS 27 asks
+    /// the player of a YouTube page for its caption tracks.
+    static let standInTools = #"""
+
+    (function () {
+      window.__from = function (event) {
+        var stack = event.error && event.error.stack ? String(event.error.stack).split('\n').slice(0, 5).join(' < ') : '';
+        return ' @ ' + (event.filename || 'no file') + ':' + event.lineno + (stack ? ' [' + stack + ']' : '');
+      };
+      window.__playerCalls = [];
+      window.__answer = function (player) {
+        var answers = {
+          getOption: function () { return []; },
+          getOptions: function () { return []; },
+          setOption: function () {},
+          loadModule: function () {},
+          unloadModule: function () {},
+          getPlayerState: function () { return 2; },
+          getCurrentTime: function () { return 0; },
+          getDuration: function () { return 0; },
+          getVideoData: function () { return { video_id: 'abcdefghijk', title: 'Stand-in' }; }
+        };
+        Object.keys(answers).forEach(function (name) {
+          player[name] = function () {
+            window.__playerCalls.push(name + '(' + Array.prototype.slice.call(arguments).join(', ') + ')');
+            return answers[name]();
+          };
+        });
+      };
     })();
     """#
 
@@ -357,6 +458,7 @@ final class EngineInWebViewTests: XCTestCase {
       <div id="movie_player"><video playsinline muted></video></div>
       <div id="player-control-container"><div class="player-controls-top"><button class="icon-button">gear</button></div></div>
     </div>
+    <script>window.__answer(document.getElementById('movie_player'));</script>
     <ytm-item-section-renderer><lazy-list>
       <ytm-video-with-context-renderer id="plain"><a href="/watch?v=found1">A video</a></ytm-video-with-context-renderer>
       <ytm-video-with-context-renderer id="short"><a href="/shorts/abcdefghijk">A Short</a></ytm-video-with-context-renderer>

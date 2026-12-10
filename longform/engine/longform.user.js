@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Longform for YouTube
 // @namespace    longform.personal
-// @version      0.1.0
+// @version      0.1.1
 // @description  YouTube's mobile site without ads or Shorts, with background play and picture in picture.
 // @match        https://m.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.1.0';
+  const VERSION = '0.1.1';
   const GIVEN = /*__LONGFORM_CONFIG__*/{};
 
   // The natives, taken before anything below replaces them.
@@ -284,7 +284,12 @@
         return;
       }
       state.emptyBatches[key] = (state.emptyBatches[key] || 0) + 1;
-      if (state.emptyBatches[key] > 3) items.length = 0;
+      if (state.emptyBatches[key] > 3) {
+        // Without its marker this list asks for nothing more. The next list of that name is
+        // another search or another page, and starts with a count of its own.
+        items.length = 0;
+        state.emptyBatches[key] = 0;
+      }
     }
 
     function walkObject(object, depth) {
@@ -692,6 +697,14 @@
   const PBJ = /[?&]pbj=1(?:&|$)/;
 
   if (pruning) {
+    part('feed memory', () => {
+      // The count of empty "load more" batches is about one page's lists. Another page starts
+      // without one.
+      window.addEventListener('state-navigateend', () => {
+        memory.emptyBatches = {};
+      }, true);
+    });
+
     part('JSON.parse', () => {
       JSON.parse = new Proxy(parseJSON, {
         apply(target, self, args) {
@@ -1188,7 +1201,10 @@
   // A pause right after either one is the user's own, and is not undone.
   let lastInputAt = 0;
   let lastRemoteAt = 0;
-  const life = { wasPlaying: false, resignedAt: 0, backgroundAt: 0, pausedAt: 0, pauseWasUsers: false, autoPip: false };
+  // `active`: the app is in front and takes touches. `resignedAt` and `backgroundAt`: when it
+  // stopped being so, and when it left the screen. `pausedAt` and `pauseWasUsers` are about the
+  // last pause of the page's main video.
+  const life = { active: true, resignedAt: 0, backgroundAt: 0, pausedAt: 0, pauseWasUsers: false, autoPip: false };
 
   part('media events', () => {
     for (const type of ['touchend', 'click', 'keydown']) {
@@ -1203,8 +1219,12 @@
         const video = event.target;
         if (!video || video.tagName !== 'VIDEO') return;
         if (type === 'pause') {
-          life.pausedAt = now();
-          life.pauseWasUsers = now() - lastInputAt < 1000 || now() - lastRemoteAt < 1000;
+          if (video === mainVideo()) {
+            life.pausedAt = now();
+            // With the app not in front the page takes no touches: an earlier one, however
+            // recent, has nothing to do with this pause. The lock screen's buttons still work.
+            life.pauseWasUsers = (life.active && now() - lastInputAt < 1000) || now() - lastRemoteAt < 1000;
+          }
           showFloatingButton(true);
         }
         reportMedia();
@@ -1259,7 +1279,9 @@
 
   /**
    * iOS pauses a video with a picture when its app leaves the screen. The audio may go on, so
-   * the video is started again, once it is certain the pause was not the user's.
+   * the video is started again. Only that pause is undone: one the user made is theirs, however
+   * long ago, and so is one that had already happened when the app was left (headphones pulled
+   * out, a call, the page's own "still watching?").
    */
   function resumeInBackground() {
     if (!settings.backgroundPlay) return;
@@ -1268,10 +1290,10 @@
     if (!life.backgroundAt || now() - life.backgroundAt > 8000) return;
     // A muted preview in a list is not something to keep playing.
     if (!onWatchPage() && video.muted) return;
-    const pausedJustNow = life.pausedAt > 0 && now() - life.pausedAt < 4000;
-    if (pausedJustNow && life.pauseWasUsers) return;
-    // Playing when the app was left, or (if that moment was missed) paused by the leaving itself.
-    if (!life.wasPlaying && !pausedJustNow) return;
+    if (life.pauseWasUsers) return;
+    // iOS pauses as the app leaves the screen. Its pause can reach the page a moment before the
+    // app's word that it has left, never before the app stopped being in front.
+    if (life.pausedAt < Math.max(life.resignedAt, life.backgroundAt - 500)) return;
     let play;
     try {
       play = video.play();
@@ -1293,9 +1315,11 @@
     const video = mainVideo();
     switch (detail.cmd) {
       case 'willResignActive':
+        life.active = false;
         life.resignedAt = now();
-        life.wasPlaying = isPlaying(video) && (onWatchPage() || !video.muted);
-        if (settings.autoPip && life.wasPlaying && !inPip(video)) life.autoPip = enterPip(video);
+        if (settings.autoPip && isPlaying(video) && (onWatchPage() || !video.muted) && !inPip(video)) {
+          life.autoPip = enterPip(video);
+        }
         break;
       case 'didEnterBackground':
         life.backgroundAt = now();
@@ -1308,8 +1332,9 @@
         life.backgroundAt = 0;
         break;
       case 'didBecomeActive':
+        life.active = true;
+        life.resignedAt = 0;
         life.backgroundAt = 0;
-        life.wasPlaying = false;
         // Picture in picture that this script started on the way out ends on the way back in.
         if (life.autoPip) {
           life.autoPip = false;

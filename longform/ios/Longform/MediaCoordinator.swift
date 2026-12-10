@@ -33,11 +33,6 @@ final class MediaCoordinator {
             playing: message["playing"] as? Bool ?? false,
             pictureInPicture: message["pip"] as? Bool ?? false
         )
-        if isInBackground, state.playing {
-            // Playing audio now keeps the app alive by itself.
-            resumeTask?.cancel()
-            endBackgroundTask()
-        }
     }
 
     // MARK: App to page
@@ -55,7 +50,7 @@ final class MediaCoordinator {
 
     func sceneWillResignActive() {
         // Sent while the app is still in front: the last moment picture in picture can start,
-        // and the moment the engine notes whether the video was playing.
+        // and the moment from which a pause can be iOS's own and not the person's.
         send("willResignActive")
     }
 
@@ -64,8 +59,10 @@ final class MediaCoordinator {
         send("didEnterBackground")
         guard settings.backgroundPlay else { return }
         beginBackgroundTask()
-        // WebKit's own pause can land after the first message. Ask again a few times; the
-        // engine ignores the repeats once the video plays or the user paused it on purpose.
+        // WebKit's own pause can land after the first message, and it can land again after
+        // the video was started once. So the app asks a few more times, whatever the page said
+        // in between: the engine does nothing while the video plays, or when the pause was the
+        // person's.
         resumeTask?.cancel()
         resumeTask = Task { @MainActor [weak self] in
             for pause in [0.35, 0.55, 0.9, 1.7] {
@@ -73,7 +70,8 @@ final class MediaCoordinator {
                 guard let self, !Task.isCancelled, self.isInBackground else { return }
                 self.send("resumeIfInterrupted")
             }
-            // Nothing to keep alive if the page never started playing again.
+            // From here on, audio that plays keeps the app alive by itself, and a page that did
+            // not start again has nothing to keep alive.
             try? await Task.sleep(nanoseconds: 2_500_000_000)
             guard !Task.isCancelled else { return }
             self?.endBackgroundTask()

@@ -195,6 +195,9 @@ test('a feed made only of Shorts stops asking for more after a few empty batches
   core.pruneTree(mixed, BOTH, memory);
   assert.equal(mixed.appendContinuationItemsAction.continuationItems.length, 2);
   assert.equal(left(), 1);
+  // A list that lost its marker asks for nothing more: what comes next under its name is
+  // another list, which gets its own three batches.
+  assert.deepEqual([left(), left(), left(), left(), left(), left(), left()], [1, 1, 0, 1, 1, 1, 0]);
 });
 
 // ---- Ads

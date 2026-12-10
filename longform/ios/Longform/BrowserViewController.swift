@@ -157,7 +157,8 @@ final class BrowserViewController: UIViewController {
         press.numberOfTouchesRequired = 2
         press.minimumPressDuration = 0.7
         press.delegate = self
-        webView.addGestureRecognizer(press)
+        // On the screen, not on the web view: the "did not load" screen lies over the web view.
+        view.addGestureRecognizer(press)
 
         observations = [
             webView.observe(\.estimatedProgress, options: [.new]) { [weak self] webView, _ in
@@ -220,11 +221,21 @@ final class BrowserViewController: UIViewController {
         if wantsRefresh != (webView.scrollView.refreshControl != nil) {
             webView.scrollView.refreshControl = wantsRefresh ? refreshControl : nil
         }
-        // Second line of defence: the engine turns Shorts links into watch links before the
-        // page navigates. If a Shorts address is reached anyway, leave it.
-        if settings.hideShorts, !webView.isLoading, Router.isYouTube(url.host ?? ""),
-           let target = Router.watchURL(forShortsURL: url) {
-            webView.load(URLRequest(url: target))
+        leaveShortsIfReached()
+    }
+
+    /// Second line of defence: the engine turns Shorts links into watch links before the page
+    /// navigates. If a Shorts address is reached anyway, the video takes its place among the
+    /// pages gone through, so that going back does not lead onto the Short again.
+    private func leaveShortsIfReached() {
+        guard settings.hideShorts, let webView, !webView.isLoading, let url = webView.url,
+              Router.isYouTube(url.host ?? ""), let target = Router.watchURL(forShortsURL: url),
+              let data = try? JSONSerialization.data(withJSONObject: [target.absoluteString]),
+              let list = String(data: data, encoding: .utf8) else { return }
+        webView.evaluateJavaScript("location.replace(\(list)[0]); 1") { [weak self] _, error in
+            guard error != nil else { return }
+            // A page that cannot run a script is left the plain way.
+            DispatchQueue.main.async { self?.webView?.load(URLRequest(url: target)) }
         }
     }
 
@@ -372,8 +383,8 @@ final class BrowserViewController: UIViewController {
         }
     }
 
-    private func route(_ url: URL, isMainFrame: Bool) -> Route {
-        Router.decide(url: url, isMainFrame: isMainFrame, hideShorts: settings.hideShorts)
+    private func route(_ url: URL, isMainFrame: Bool, isBackForward: Bool = false) -> Route {
+        Router.decide(url: url, isMainFrame: isMainFrame, hideShorts: settings.hideShorts, isBackForward: isBackForward)
     }
 }
 
@@ -443,7 +454,8 @@ extension BrowserViewController: WKNavigationDelegate {
         guard let url = navigationAction.request.url else { return .cancel }
         // No target frame means the page asked for a new window; `createWebViewWith` decides.
         let isMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
-        switch route(url, isMainFrame: isMainFrame) {
+        let isBackForward = navigationAction.navigationType == .backForward
+        switch route(url, isMainFrame: isMainFrame, isBackForward: isBackForward) {
         case .allow:
             return Self.allowInPlace
         case .rewrite(let target):
@@ -463,6 +475,7 @@ extension BrowserViewController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         refreshControl.endRefreshing()
+        leaveShortsIfReached()
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

@@ -352,6 +352,9 @@ for (const name of wanted) {
         window.dispatchEvent(new PopStateEvent('popstate'));
       });
       await back.page.waitForURL('https://m.youtube.com/watch?v=abcdefghijk', { timeout: 15000 });
+      // The video took the Short's place there: the way back leads past it.
+      await back.page.goBack();
+      assert.equal(back.page.url(), HOME);
     } finally {
       await back.context.close();
     }
@@ -484,66 +487,192 @@ for (const name of wanted) {
     }
   });
 
-  test(`${name}: a video the app paused by leaving is started again; one the user paused is not`, { skip }, async () => {
-    // A video element whose state the test controls.
-    const FAKE_VIDEO = `
-      window.__video = { paused: false, plays: 0 };
-      window.__say = function (cmd) { window.dispatchEvent(new CustomEvent('longform-command', { detail: { cmd: cmd } })); };
-      window.__arm = function () {
-        var video = document.querySelector('#movie_player video');
-        Object.defineProperty(video, 'paused', { configurable: true, get: function () { return window.__video.paused; } });
-        Object.defineProperty(video, 'ended', { configurable: true, get: function () { return false; } });
-        video.play = function () { window.__video.plays++; window.__video.paused = false; return Promise.resolve(); };
-        window.__pause = function () { window.__video.paused = true; video.dispatchEvent(new Event('pause')); };
+  // A video element whose state the test controls, a clock the test moves, the lock screen's
+  // buttons as the page registered them, and the app's words to the engine.
+  const LEAVING = `
+    window.__clock = 0;
+    (function () {
+      var real = Date.now;
+      Date.now = function () { return real() + window.__clock; };
+      if (!window.MediaSession) {
+        // A browser without the lock screen's buttons gets stand-ins, for the engine to find.
+        window.MediaSession = function MediaSession() {};
+        window.MediaSession.prototype.setActionHandler = function () {};
+        Object.defineProperty(Navigator.prototype, 'mediaSession', { configurable: true, value: new window.MediaSession() });
+      }
+      var register = MediaSession.prototype.setActionHandler;
+      window.__remote = {};
+      MediaSession.prototype.setActionHandler = function (action, handler) {
+        window.__remote[action] = handler;
+        return register.call(this, action, handler);
       };
-    `;
-    const { page, context, errors } = await open(WATCH, APP, FAKE_VIDEO);
-    try {
-      await page.evaluate(() => window.__arm());
-
-      // Playing, the app is left, iOS pauses the video.
-      let plays = await page.evaluate(() => {
-        window.__say('willResignActive');
-        window.__pause();
-        window.__say('didEnterBackground');
-        window.__say('resumeIfInterrupted');
-        return window.__video.plays;
-      });
-      assert.equal(plays, 1, 'started again, once');
-
-      // Back in the app; the user taps pause, then leaves.
-      await page.evaluate(() => { window.__say('willEnterForeground'); window.__say('didBecomeActive'); });
-      await page.locator('#pivot-home').tap();
-      plays = await page.evaluate(() => {
-        window.__pause();
-        window.__say('willResignActive');
-        window.__say('didEnterBackground');
-        window.__say('resumeIfInterrupted');
-        return window.__video.plays;
-      });
-      assert.equal(plays, 1, 'the user\'s pause is respected');
-
-      // Long after leaving, nothing is started any more.
-      plays = await page.evaluate(() => {
+    })();
+    window.__video = { paused: false, plays: 0 };
+    window.__say = function (cmd) { window.dispatchEvent(new CustomEvent('longform-command', { detail: { cmd: cmd } })); };
+    window.__arm = function () {
+      var video = document.querySelector('#movie_player video');
+      Object.defineProperty(video, 'paused', { configurable: true, get: function () { return window.__video.paused; } });
+      Object.defineProperty(video, 'ended', { configurable: true, get: function () { return false; } });
+      video.play = function () {
+        window.__video.plays++;
         window.__video.paused = false;
-        window.__say('willEnterForeground');
-        window.__say('didBecomeActive');
-        window.__say('willResignActive');
-        window.__say('didEnterBackground');
-        window.__video.paused = true;
-        const real = Date.now;
-        Date.now = () => real() + 20000;
-        window.__say('resumeIfInterrupted');
-        Date.now = real;
+        video.dispatchEvent(new Event('play'));
+        return Promise.resolve();
+      };
+      // A pause nobody in the page asked for: iOS's, as the app leaves the screen, or any other.
+      window.__pause = function () { window.__video.paused = true; video.dispatchEvent(new Event('pause')); };
+      // The page's own handlers for the lock screen's buttons, as YouTube's site registers them.
+      navigator.mediaSession.setActionHandler('pause', function () { window.__pause(); });
+      navigator.mediaSession.setActionHandler('play', function () { video.play(); });
+    };
+    window.__resign = function () { window.__say('willResignActive'); };
+    window.__background = function () { window.__say('didEnterBackground'); };
+    window.__leave = function () { window.__resign(); window.__background(); };
+    window.__return = function () { window.__say('willEnterForeground'); window.__say('didBecomeActive'); };
+    window.__wait = function (ms) { window.__clock += ms; };
+    // The app asks again 0.35, 0.9, 1.8 and 3.5 seconds after it left the screen.
+    window.__repeats = function () {
+      [350, 550, 900, 1700].forEach(function (ms) { window.__clock += ms; window.__say('resumeIfInterrupted'); });
+      return window.__video.plays;
+    };
+  `;
+
+  // What the person and the phone do, and how many times the video must have been started by
+  // the end. `tap` is a real touch on the page.
+  const LEAVINGS = [
+    ['playing; the app is left; iOS pauses the video', 1, async (page) =>
+      page.evaluate(() => { __leave(); __pause(); return __repeats(); })],
+    ['playing; iOS pauses just before the app says it has left the screen', 1, async (page) =>
+      page.evaluate(() => { __resign(); __pause(); __background(); return __repeats(); })],
+    ['a touch on the page, then the phone is locked at once; iOS pauses', 1, async (page, tap) => {
+      await tap();
+      return page.evaluate(() => { __leave(); __pause(); return __repeats(); });
+    }],
+    ['paused by a touch; the app is left at once', 0, async (page, tap) => {
+      await tap();
+      return page.evaluate(() => { __pause(); __leave(); return __repeats(); });
+    }],
+    ['paused by a touch; the app is left six seconds later', 0, async (page, tap) => {
+      await tap();
+      return page.evaluate(() => { __pause(); __wait(6000); __leave(); return __repeats(); });
+    }],
+    ['paused in Control Centre; the phone is locked five seconds later', 0, async (page) =>
+      page.evaluate(() => { __resign(); __remote.pause(); __wait(5000); __background(); return __repeats(); })],
+    ['paused in Control Centre; the phone is locked a second later', 0, async (page) =>
+      page.evaluate(() => { __resign(); __remote.pause(); __wait(1000); __background(); return __repeats(); })],
+    ['paused in Control Centre and started again there; the phone is locked; iOS pauses', 2, async (page) =>
+      page.evaluate(() => {
+        __resign(); __remote.pause(); __wait(1500); __remote.play(); __wait(3000);
+        __background(); __pause();
+        return __repeats();
+      })],
+    ['not playing; started in Control Centre; the phone is locked; iOS pauses', 2, async (page) =>
+      page.evaluate(() => {
+        __video.paused = true;
+        __resign(); __remote.play(); __wait(2000);
+        __background(); __pause();
+        return __repeats();
+      })],
+    ['paused by the phone (headphones pulled out) two seconds before the app is left', 0, async (page) =>
+      page.evaluate(() => { __pause(); __wait(2000); __leave(); return __repeats(); })],
+    ['paused by the phone while Control Centre is open; locked three seconds later', 0, async (page) =>
+      page.evaluate(() => { __resign(); __pause(); __wait(3000); __background(); return __repeats(); })],
+    ['paused on the lock screen while it plays on there', 1, async (page) =>
+      page.evaluate(() => {
+        __leave(); __pause();
+        __wait(350); __say('resumeIfInterrupted');
+        __wait(300); __remote.pause();
+        [250, 900, 1700].forEach((ms) => { __wait(ms); __say('resumeIfInterrupted'); });
+        return __video.plays;
+      })],
+    ['left and come back to; then paused by a touch and left again', 1, async (page, tap) => {
+      await page.evaluate(() => { __leave(); __pause(); __repeats(); __return(); __wait(3000); });
+      await tap();
+      return page.evaluate(() => { __pause(); __leave(); return __repeats(); });
+    }],
+    ['paused by a touch, started again by a touch; the app is left; iOS pauses', 2, async (page, tap) => {
+      await tap();
+      await page.evaluate(() => { __pause(); __wait(3000); });
+      await tap();
+      return page.evaluate(() => {
+        document.querySelector('#movie_player video').play();
+        __wait(3000); __leave(); __pause();
+        return __repeats();
+      });
+    }],
+    ['paused by the phone earlier; another video on the page is paused as the app is left', 0, async (page) =>
+      page.evaluate(() => {
+        __pause(); __wait(5000);
+        const other = document.createElement('video');
+        document.body.appendChild(other);
+        __leave();
+        other.dispatchEvent(new Event('pause'));
+        return __repeats();
+      })],
+    ['playing; the app is left; iOS pauses only after the app has stopped asking', 0, async (page) =>
+      page.evaluate(() => { __leave(); __repeats(); __wait(5000); __pause(); __say('resumeIfInterrupted'); return __video.plays; })],
+  ];
+
+  test(`${name}: only the pause that iOS makes as the app leaves the screen is undone`, { skip }, async () => {
+    const results = [];
+    for (const [what, wanted, steps] of LEAVINGS) {
+      const { page, context, errors } = await open(WATCH, APP, LEAVING);
+      try {
+        await page.evaluate(() => window.__arm());
+        const plays = await steps(page, () => page.locator('#pivot-home').tap());
+        results.push([what, plays, errors]);
+      } finally {
+        await context.close();
+      }
+    }
+    assert.deepEqual(results, LEAVINGS.map(([what, wanted]) => [what, wanted, []]));
+  });
+
+  test(`${name}: the app hears about the video, and a video that is still playing is left alone`, { skip }, async () => {
+    const { page, context, errors } = await open(WATCH, APP, LEAVING);
+    try {
+      const plays = await page.evaluate(() => {
+        window.__arm();
+        window.__leave();
+        window.__repeats();
+        window.__return();
         return window.__video.plays;
       });
-      assert.equal(plays, 1);
+      assert.equal(plays, 0, 'nothing is started that was not paused');
 
       const posted = await page.evaluate(() => window.__posted);
-      assert.deepEqual(posted[0], { type: 'ready', version: '0.1.0', page: '/watch' });
+      assert.deepEqual(posted[0], { type: 'ready', version: '0.1.1', page: '/watch' });
       const media = posted.filter((message) => message.type === 'media');
-      assert.ok(media.length >= 2, 'the app hears about the video');
+      assert.ok(media.length >= 1, 'the app hears about the video');
       assert.deepEqual(Object.keys(media[0]).sort(), ['hasVideo', 'pip', 'playing', 'type']);
+      assert.deepEqual(media[0], { type: 'media', hasVideo: true, playing: true, pip: false });
+      assert.deepEqual(errors, []);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test(`${name}: another page starts its count of empty batches again`, { skip }, async () => {
+    const { page, context, errors } = await open(HOME, APP);
+    try {
+      const left = await page.evaluate(() => {
+        // A batch of "load more" results that holds only a Short, as the page would parse it.
+        const batch = JSON.stringify({
+          responseContext: { filler: new Array(601).join('x') },
+          onResponseReceivedActions: [{ appendContinuationItemsAction: { targetId: 'feed-1', continuationItems: [
+            { richItemRenderer: { content: { shortsLockupViewModel: { entityId: 's', onTap: { innertubeCommand: { reelWatchEndpoint: { videoId: 's' } } } } } } },
+            { continuationItemRenderer: {} },
+          ] } }],
+        });
+        const left = () => JSON.parse(batch).onResponseReceivedActions[0].appendContinuationItemsAction.continuationItems.length;
+        const out = [left(), left(), left()];
+        window.dispatchEvent(new CustomEvent('state-navigateend'));
+        out.push(left(), left(), left(), left(), left());
+        return out;
+      });
+      // Three batches on one page, then another page: its marker goes with its own fourth
+      // batch, and the list after that one starts again.
+      assert.deepEqual(left, [1, 1, 1, 1, 1, 1, 0, 1]);
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
