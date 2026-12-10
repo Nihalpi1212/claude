@@ -386,6 +386,10 @@ for (const name of wanted) {
       Object.defineProperty(proto, 'webkitPresentationMode', { configurable: true, get: function () { return this.__mode || 'inline'; } });
       proto.requestPictureInPicture = function () { window.__pip.calls.push('standard'); return Promise.resolve(); };
       Document.prototype.exitPictureInPicture = function () { window.__pip.calls.push('exit'); return Promise.resolve(); };
+      // Leaving fullscreen, under both of the names WebKit gives it. In WebKit it also ends
+      // picture in picture.
+      proto.webkitExitFullscreen = function () { window.__pip.calls.push('exit fullscreen'); this.__mode = 'inline'; };
+      proto.webkitExitFullScreen = function () { window.__pip.calls.push('exit fullScreen'); this.__mode = 'inline'; };
     })();
   `;
 
@@ -450,9 +454,12 @@ for (const name of wanted) {
         window.__pip.webkit = true;
         button.click();
         steps.entered = window.__pip.calls.splice(0);
-        // The page does not get to close the small window...
+        // The page does not get to close the small window, in any of the ways YouTube's
+        // player has for it...
         video.webkitSetPresentationMode('inline');
         document.exitPictureInPicture();
+        video.webkitExitFullscreen();
+        video.webkitExitFullScreen();
         steps.pageTried = window.__pip.calls.splice(0);
         steps.modeAfterPage = video.webkitPresentationMode;
         // ...the button does, and so does the app.
@@ -464,6 +471,12 @@ for (const name of wanted) {
         video.__mode = 'inline';
         video.webkitSetPresentationMode('fullscreen');
         steps.fullscreen = window.__pip.calls.splice(0);
+        // And so is leaving fullscreen.
+        video.webkitExitFullscreen();
+        video.__mode = 'fullscreen';
+        video.webkitExitFullScreen();
+        steps.leftFullscreen = window.__pip.calls.splice(0);
+        steps.modeAtTheEnd = video.webkitPresentationMode;
         return steps;
       });
       assert.deepEqual(safari, {
@@ -473,6 +486,8 @@ for (const name of wanted) {
         left: ['webkit:inline'],
         command: ['webkit:picture-in-picture'],
         fullscreen: ['webkit:fullscreen'],
+        leftFullscreen: ['exit fullscreen', 'exit fullScreen'],
+        modeAtTheEnd: 'inline',
       });
       assert.deepEqual(errors, []);
     } finally {
@@ -522,23 +537,45 @@ for (const name of wanted) {
         return register.call(this, action, handler);
       };
     })();
-    window.__video = { paused: false, plays: 0 };
+    window.__video = { paused: false, plays: 0, pip: false };
     window.__say = function (cmd) { window.dispatchEvent(new CustomEvent('longform-command', { detail: { cmd: cmd } })); };
     window.__arm = function () {
       var video = document.querySelector('#movie_player video');
       Object.defineProperty(video, 'paused', { configurable: true, get: function () { return window.__video.paused; } });
       Object.defineProperty(video, 'ended', { configurable: true, get: function () { return false; } });
+      Object.defineProperty(video, 'webkitPresentationMode', { configurable: true, get: function () {
+        return window.__video.pip ? 'picture-in-picture' : 'inline';
+      } });
+      // Play and pause as scripts call them, the page's and the engine's. Each start is counted.
       video.play = function () {
         window.__video.plays++;
         window.__video.paused = false;
         video.dispatchEvent(new Event('play'));
         return Promise.resolve();
       };
+      video.pause = function () { window.__pause(); };
       // A pause nobody in the page asked for: iOS's, as the app leaves the screen, or any other.
-      window.__pause = function () { window.__video.paused = true; video.dispatchEvent(new Event('pause')); };
+      // A video that is paused already says nothing.
+      window.__pause = function () {
+        if (window.__video.paused) return;
+        window.__video.paused = true;
+        video.dispatchEvent(new Event('pause'));
+      };
+      // A start nobody in the page asked for: iOS's own, as the app comes back to the screen.
+      window.__start = function () {
+        if (!window.__video.paused) return;
+        window.__video.paused = false;
+        video.dispatchEvent(new Event('play'));
+      };
       // The page's own handlers for the lock screen's buttons, as YouTube's site registers them.
-      navigator.mediaSession.setActionHandler('pause', function () { window.__pause(); });
+      navigator.mediaSession.setActionHandler('pause', function () { video.pause(); });
       navigator.mediaSession.setActionHandler('play', function () { video.play(); });
+      navigator.mediaSession.setActionHandler('nexttrack', function () { window.__video.next = true; });
+    };
+    // The page gives a button of the lock screen back.
+    window.__forget = function (action) {
+      navigator.mediaSession.setActionHandler(action, null);
+      delete window.__remote[action];
     };
     window.__resign = function () { window.__say('willResignActive'); };
     window.__background = function () { window.__say('didEnterBackground'); };
@@ -626,6 +663,192 @@ for (const name of wanted) {
       })],
     ['playing; the app is left; iOS pauses only after the app has stopped asking', 0, async (page) =>
       page.evaluate(() => { __leave(); __repeats(); __wait(5000); __pause(); __say('resumeIfInterrupted'); return __video.plays; })],
+    ['iOS pauses 0.4 seconds before the app says it has left the screen', 1, async (page) =>
+      page.evaluate(() => { __resign(); __wait(1000); __pause(); __wait(400); __background(); return __repeats(); })],
+    ['paused by the phone 0.3 seconds before the phone is locked', 0, async (page) =>
+      page.evaluate(() => { __pause(); __wait(300); __leave(); return __repeats(); })],
+    ['played on; headphones are pulled out two seconds after the phone was locked', 1, async (page) =>
+      page.evaluate(() => {
+        __leave(); __pause();
+        __wait(350); __say('resumeIfInterrupted');
+        __wait(1650); __pause();
+        [100, 1400].forEach((ms) => { __wait(ms); __say('resumeIfInterrupted'); });
+        return __video.plays;
+      })],
+    ['started on the lock screen; the app is left half a second later; iOS pauses', 2, async (page) =>
+      page.evaluate(() => {
+        __video.paused = true;
+        __resign(); __remote.play(); __wait(500);
+        __background(); __pause();
+        return __repeats();
+      })],
+    ['iOS pauses; pause is pressed on the lock screen before the video was started again', 0, async (page) =>
+      page.evaluate(() => { __leave(); __pause(); __wait(100); __remote.pause(); return __repeats(); })],
+    ['in picture in picture; the phone is locked; iOS pauses', 1, async (page) =>
+      page.evaluate(() => { __video.pip = true; __leave(); __pause(); return __repeats(); })],
+    ['in picture in picture; the app is left; paused in the small window a second later', 0, async (page) =>
+      page.evaluate(() => {
+        __video.pip = true;
+        __leave(); __wait(350); __say('resumeIfInterrupted');
+        __wait(650); __pause();
+        [900, 1700].forEach((ms) => { __wait(ms); __say('resumeIfInterrupted'); });
+        return __video.plays;
+      })],
+    ['paused on the lock screen; later it plays in the app again, and the page never heard it start; locked; iOS pauses', 2, async (page) =>
+      page.evaluate(() => {
+        __leave(); __pause(); __repeats();
+        __wait(5000); __remote.pause();
+        __wait(5000); __return();
+        __wait(5000); __video.paused = false;
+        __wait(5000); __leave(); __pause();
+        return __repeats();
+      })],
+  ];
+
+  // What the person and the phone do, and whether the video must be paused at the end.
+  // `off`: the app is left, iOS pauses the video and it is started again; five seconds pass.
+  // `tap` is a real touch on the page.
+  const off = () => { __leave(); __pause(); __repeats(); __wait(5000); };
+  const RETURNS = [
+    ['played on off the screen; paused on the lock screen; iOS starts it as the app comes back', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(5000); __return(); __start(); return __video.paused; });
+    }],
+    ['the same, and the page hears of the start before the app says it is back', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(5000); __start(); __return(); return __video.paused; });
+    }],
+    ['the same, and the video plays already when the app says it is back, before the page hears of the start', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(5000); __video.paused = false; __return(); return __video.paused; });
+    }],
+    ['the same; the page hears of that start only when the video is paused again, and the pause is counted once', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000); __video.paused = false; __return();
+        document.querySelector('#movie_player video').dispatchEvent(new Event('play'));
+        return __video.paused && __longform.counters['Pauses kept'] === 1;
+      });
+    }],
+    ['the same, and the page hears of the start between the app saying it returns and it being in front', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000);
+        __say('willEnterForeground'); __wait(800); __start();
+        return __video.paused;
+      });
+    }],
+    ['the same, and the video plays when the app says it is in front, before the page hears of the start', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000);
+        __say('willEnterForeground'); __wait(400); __video.paused = false; __wait(200); __say('didBecomeActive');
+        return __video.paused;
+      });
+    }],
+    ['the same; a second after the app is in front it is started, as by the play button of iOS\'s own player', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(5000); __return(); __start(); __wait(1000); __start(); return __video.paused; });
+    }],
+    ['the same; the app says it returns and four seconds later, still not in front, the video is started', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000);
+        __say('willEnterForeground'); __wait(4000); __start();
+        return __video.paused;
+      });
+    }],
+    ['paused on the lock screen and started again there; the app is opened right after', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(2000); __remote.play(); __wait(300); __return(); return __video.paused; });
+    }],
+    ['paused on the lock screen; next is pressed there; the page starts the next video and the app is opened right after', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(2000); __remote.nexttrack(); __wait(1500); __start();
+        __wait(300); __return();
+        return __video.paused;
+      });
+    }],
+    ['in the small window off the screen; paused with the headphones; started with the small window\'s button; the app is opened ten seconds later', false, async (page) =>
+      page.evaluate(() => {
+        __video.pip = true;
+        __leave(); __repeats(); __wait(5000);
+        __remote.pause(); __wait(3000); __start();
+        __wait(10000); __return();
+        return __video.paused;
+      })],
+    ['iOS pauses after the app stopped asking, so nothing played on; iOS starts it as the app comes back', false, async (page) =>
+      page.evaluate(() => { __leave(); __repeats(); __wait(5000); __pause(); __wait(5000); __return(); __start(); return __video.paused; })],
+    ['paused on the lock screen while iOS still held it paused; iOS starts it as the app comes back', true, async (page) =>
+      page.evaluate(() => { __leave(); __pause(); __wait(100); __remote.pause(); __repeats(); __return(); __start(); return __video.paused; })],
+    ['paused on the lock screen; back in the app; left again and come back to', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000); __return(); __start(); __wait(5000);
+        __leave(); __repeats(); __wait(5000); __return();
+        return __video.paused;
+      });
+    }],
+    ['paused on the lock screen; iOS\'s start is heard of and undone; left again; the video plays when the app says it is back', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000); __start(); __return(); __wait(5000);
+        __leave(); __repeats(); __wait(5000); __video.paused = false; __return();
+        return __video.paused;
+      });
+    }],
+    ['a kept pause ends with a start in the app: paused again by the phone, left and come back to, the video is started as it comes back', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000); __return(); __start(); __wait(1000); __start();
+        __wait(3000); __pause(); __wait(1000);
+        __leave(); __repeats(); __wait(5000); __return(); __start();
+        return __video.paused;
+      });
+    }],
+    ['paused on the lock screen; back in the app, and the phone is locked again at once', true, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(5000); __return(); __start(); __leave(); __repeats(); return __video.paused; });
+    }],
+    ['paused on the lock screen; back in the app; a second later Control Centre is opened and the small window\'s play button is pressed', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(5000); __return(); __start(); __wait(1000); __resign(); __wait(500); __start(); return __video.paused; });
+    }],
+    ['not a return: Control Centre is closed over a video that plays, and the page never heard it start', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(5000); __return(); __wait(5000);
+        __resign(); __wait(1000); __video.paused = false; __wait(1000); __say('didBecomeActive');
+        return __video.paused;
+      });
+    }],
+    ['in the small window off the screen: paused with the headphones, started with the small window\'s button, paused with the headphones again; iOS starts it as the app comes back', true, async (page) =>
+      page.evaluate(() => {
+        __video.pip = true;
+        __leave(); __repeats(); __wait(5000);
+        __remote.pause(); __wait(3000); __start();
+        __wait(10000); __remote.pause();
+        __wait(10000); __video.paused = false; __return();
+        return __video.paused;
+      })],
+    ['paused by a touch on the screen; the app is left and come back to; the video is started as it comes back', false, async (page, tap) => {
+      await tap();
+      return page.evaluate(() => { __pause(); __wait(3000); __leave(); __repeats(); __wait(5000); __return(); __start(); return __video.paused; });
+    }],
+    ['a page that leaves the lock screen\'s play button to iOS: paused there, started there, and the app is opened right after', false, async (page) => {
+      await page.evaluate(() => __forget('play'));
+      await page.evaluate(off);
+      return page.evaluate(() => { __remote.pause(); __wait(5000); __start(); __wait(300); __return(); return __video.paused; });
+    }],
+    ['paused on the lock screen; the page gives the play button back to iOS; started there, and the app is opened right after', false, async (page) => {
+      await page.evaluate(off);
+      return page.evaluate(() => {
+        __remote.pause(); __wait(2000); __forget('play'); __wait(3000); __start();
+        __wait(300); __return();
+        return __video.paused;
+      });
+    }],
   ];
 
   test(`${name}: only the pause that iOS makes as the app leaves the screen is undone`, { skip }, async () => {
@@ -643,6 +866,21 @@ for (const name of wanted) {
     assert.deepEqual(results, LEAVINGS.map(([what, wanted]) => [what, wanted, []]));
   });
 
+  test(`${name}: a pause made on the lock screen is still there when the app comes back`, { skip }, async () => {
+    const results = [];
+    for (const [what, wanted, steps] of RETURNS) {
+      const { page, context, errors } = await open(WATCH, APP, LEAVING);
+      try {
+        await page.evaluate(() => window.__arm());
+        const paused = await steps(page, () => page.locator('#pivot-home').tap());
+        results.push([what, paused, errors]);
+      } finally {
+        await context.close();
+      }
+    }
+    assert.deepEqual(results, RETURNS.map(([what, wanted]) => [what, wanted, []]));
+  });
+
   test(`${name}: the app hears about the video, and a video that is still playing is left alone`, { skip }, async () => {
     const { page, context, errors } = await open(WATCH, APP, LEAVING);
     try {
@@ -656,7 +894,7 @@ for (const name of wanted) {
       assert.equal(plays, 0, 'nothing is started that was not paused');
 
       const posted = await page.evaluate(() => window.__posted);
-      assert.deepEqual(posted[0], { type: 'ready', version: '0.1.1', page: '/watch' });
+      assert.deepEqual(posted[0], { type: 'ready', version: '0.1.2', page: '/watch' });
       const media = posted.filter((message) => message.type === 'media');
       assert.ok(media.length >= 1, 'the app hears about the video');
       assert.deepEqual(Object.keys(media[0]).sort(), ['hasVideo', 'pip', 'playing', 'type']);

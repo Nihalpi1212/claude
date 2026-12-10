@@ -59,10 +59,10 @@ final class MediaCoordinator {
         send("didEnterBackground")
         guard settings.backgroundPlay else { return }
         beginBackgroundTask()
-        // WebKit's own pause can land after the first message, and it can land again after
-        // the video was started once. So the app asks a few more times, whatever the page said
-        // in between: the engine does nothing while the video plays, or when the pause was the
-        // person's.
+        // WebKit's own pause can land after the first message, and a start can be refused. So
+        // the app asks a few more times, whatever the page said in between: the engine does
+        // nothing while the video plays, when the pause was the person's, or when the pause
+        // came later than WebKit's own does.
         resumeTask?.cancel()
         resumeTask = Task { @MainActor [weak self] in
             for pause in [0.35, 0.55, 0.9, 1.7] {

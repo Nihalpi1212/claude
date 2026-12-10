@@ -25,9 +25,12 @@ Shorts unless you add filter lists for that yourself. If Shorts are not what bot
 | The filter's logic | Unit tests on data shaped like YouTube's (`engine/test/core.test.mjs`) | passes |
 | The filter in real browsers | Chromium and WebKit against a stand-in site that enforces the same rules as YouTube's pages (`engine/test/page.test.mjs`) | passes |
 | The filter on the real site | `npm run live`: real `m.youtube.com` in Chromium. Real Shorts shelves are removed from real pages; ad entries added to real responses are removed; the real page accepts the rewritten data | passes |
-| The app | Compiles with Xcode 26; its tests run in an iOS 26 simulator, including the filter inside a real web view and WebKit compiling the blocking rules | passes |
-| **On a real iPhone** | Picture in picture, background sound, the lock screen controls, signing in to a Google account | **not checked** |
-| **iOS 16, 17 and 18** | The app is built for iOS 16.0 and later, but has only been run on iOS 26 | **not checked** |
+| The app | Compiles with Xcode 16.4, 26 and 27; its tests run in an iPhone and an iPad simulator of iOS 18.5, of iOS 26.5 and of iOS 27.0, including the filter inside a real web view and WebKit compiling the blocking rules | passes |
+| Fullscreen on an iPad | In those iPad simulators a page takes the whole screen and gives it back, and the app's page is where it was | passes |
+| Which pause is undone, which is kept | The rules of background play, against a stand-in video in Chromium and WebKit. What iOS itself does as an app leaves the screen and returns was read from WebKit's source for iOS 18, 26 and 27 | passes; **not tried on a phone** |
+| The small window staying open | YouTube's player closes picture in picture a moment after it opens, unless the account pays for Premium. The calls it does that with were read from its script and from WebKit's source, and the filter refuses them, against a stand-in video | passes; **not tried on a phone** |
+| **On a real iPhone** | Picture in picture, background sound, the lock screen controls, fullscreen, signing in to a Google account | **not checked** |
+| **iOS 16 and 17** | The app is built for iOS 16.0 and later. GitHub's machines have no simulators that old | **not checked** |
 | **Real video ads** | YouTube serves none to an automated, signed-out browser. The filter removes the ad fields that other blockers remove on the mobile site, and the tests add such fields to real responses | **not seen live** |
 
 The first thing to do after installing is to try the last three rows yourself.
@@ -95,7 +98,10 @@ scripts, and whether a userscript manager can do that on YouTube in current Safa
   the video to show the controls.
 * **Background play**: start a video and leave the app or lock the phone. The picture stops; the
   sound goes on. A video that you paused, in the app, in Control Centre or on the lock screen,
-  stays paused, and so does one that had already stopped when you left.
+  stays paused, also when you come back to the app, and so does one that had already stopped
+  when you left.
+* **Fullscreen**: YouTube's own button. On an iPhone it opens iOS's video player, as it does in
+  Safari; on an iPad the page itself takes the screen.
 * **Links**: `longform://watch?v=<id>` and `longform://open?url=<a YouTube link>` open in the app,
   for use from the Shortcuts app.
 * Each of the four changes has its own switch. A switch takes effect when you close the settings;
@@ -129,8 +135,15 @@ one file, `engine/longform.user.js`, and the app can fetch a newer one without b
   YouTube's home page again; when iOS has closed only the page, the page is loaded again from its
   start.
 * iOS pauses a video as its app leaves the screen, and the app undoes that one pause. It cannot
-  tell that pause from another one the phone makes in the same few seconds: pull out wired
-  headphones right after locking the phone, and the sound comes back.
+  tell that pause from another one the phone makes in the same second or so: pull out wired
+  headphones just as you lock the phone, and the sound comes back.
+* Read from WebKit's source, and not tried on a phone: once the sound has gone on off the screen,
+  iOS 18 and iOS 26 no longer pause that video for a phone call, Siri or another app's sound,
+  as they do in Safari. What you then hear, and where the video is afterwards, is not known.
+  iOS 27 asks the page to pause instead.
+* In picture in picture, locking the phone pauses the video, and the app starts it again like
+  any other. A pause made in the small window stays, except in the first moment after you have
+  left the app.
 * The app keeps no data of its own and sends nothing anywhere. Cookies and site data are YouTube's,
   kept by the system's web view; **Sign out and erase site data** in the settings removes them.
 

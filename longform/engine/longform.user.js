@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Longform for YouTube
 // @namespace    longform.personal
-// @version      0.1.1
+// @version      0.1.2
 // @description  YouTube's mobile site without ads or Shorts, with background play and picture in picture.
 // @match        https://m.youtube.com/*
 // @match        https://www.youtube.com/*
@@ -26,7 +26,7 @@
 (function () {
   'use strict';
 
-  const VERSION = '0.1.1';
+  const VERSION = '0.1.2';
   const GIVEN = /*__LONGFORM_CONFIG__*/{};
 
   // The natives, taken before anything below replaces them.
@@ -1187,6 +1187,21 @@
         },
       });
     }
+    // YouTube's player, a moment after it hears that its video is in the small window, asks the
+    // video to leave fullscreen, unless the account pays for background play. On an iPhone
+    // WebKit counts picture in picture as fullscreen there, and the small window closes.
+    // Leaving real fullscreen is still the page's to ask for.
+    const videos = window.HTMLVideoElement && HTMLVideoElement.prototype;
+    for (const name of ['webkitExitFullscreen', 'webkitExitFullScreen']) {
+      const nativeExit = videos && videos[name];
+      if (typeof nativeExit !== 'function') continue;
+      videos[name] = new Proxy(nativeExit, {
+        apply(target, self, args) {
+          if (self && self.webkitPresentationMode === 'picture-in-picture') return undefined;
+          return Reflect.apply(target, self, args);
+        },
+      });
+    }
   });
 
   // What the app was last told, so that it is only told about changes.
@@ -1200,14 +1215,71 @@
     post(state);
   });
 
-  // When the user last touched the page, and when they last used the lock screen's buttons.
+  // When the user last touched the page, and when pause was last pressed on the lock screen.
   // A pause right after either one is the user's own, and is not undone.
   let lastInputAt = 0;
   let lastRemoteAt = 0;
-  // `active`: the app is in front and takes touches. `resignedAt` and `backgroundAt`: when it
-  // stopped being so, and when it left the screen. `pausedAt` and `pauseWasUsers` are about the
-  // last pause of the page's main video.
-  const life = { active: true, resignedAt: 0, backgroundAt: 0, pausedAt: 0, pauseWasUsers: false, autoPip: false };
+  // Whether the page has taken the lock screen's play button for itself: only then can a start
+  // from there be told from one that nobody asked for.
+  let pageTakesRemotePlay = false;
+  // `active`: the app is in front and takes touches, since `activeAt`. `resignedAt` and
+  // `backgroundAt`: when it stopped being so, and when it left the screen; `returnedAt`: when
+  // it said it was coming back. `pausedAt` and `pauseWasUsers` are about the last pause of the
+  // page's main video. `keepPaused`: the person paused it while the app was off the screen and
+  // has not started it since; `startedAt`: when the page heard it start there all the same.
+  const life = {
+    active: true,
+    activeAt: 0,
+    resignedAt: 0,
+    backgroundAt: 0,
+    returnedAt: 0,
+    pausedAt: 0,
+    pauseWasUsers: false,
+    keepPaused: false,
+    startedAt: 0,
+    autoPip: false,
+  };
+
+  /** The person's wish to have the video paused, made while the app was off the screen. */
+  function keepPausedIfOffScreen() {
+    if (!settings.backgroundPlay || !life.backgroundAt || !pageTakesRemotePlay) return;
+    life.keepPaused = true;
+    life.startedAt = 0;
+  }
+
+  /**
+   * The app is on its way back to the screen: it has said so, and it has not been in front for
+   * longer than a moment. In that time nothing of the app's can be pressed.
+   */
+  function comingBack() {
+    if (!life.returnedAt || now() - life.returnedAt > 3000) return false;
+    return !life.active || now() - life.activeAt < 300;
+  }
+
+  function pauseAgain(video) {
+    video.pause();
+    count('Pauses kept');
+  }
+
+  /**
+   * The app says that it returns to the screen, or that it is in front again. iOS starts a
+   * video again for that, if the video was playing when iOS last looked: that is true of a
+   * video this script started again off the screen, also when the person has paused it since.
+   * Such a video counts as playing from the moment iOS starts it, before the page hears of the
+   * start. A start that the page heard of off the screen more than a moment ago was not iOS's.
+   */
+  function comeBack(video) {
+    if (life.backgroundAt) {
+      life.returnedAt = now();
+      life.backgroundAt = 0;
+    }
+    const startedAt = life.startedAt;
+    life.startedAt = 0;
+    if (!life.keepPaused || !video || video.paused) return;
+    if (!life.returnedAt || now() - life.returnedAt > 3000) return;
+    if (!startedAt || now() - startedAt < 1000) pauseAgain(video);
+    else life.keepPaused = false;
+  }
 
   part('media events', () => {
     for (const type of ['touchend', 'click', 'keydown']) {
@@ -1226,9 +1298,22 @@
             life.pausedAt = now();
             // With the app not in front the page takes no touches: an earlier one, however
             // recent, has nothing to do with this pause. The lock screen's buttons still work.
-            life.pauseWasUsers = (life.active && now() - lastInputAt < 1000) || now() - lastRemoteAt < 1000;
+            life.pauseWasUsers = life.keepPaused ||
+              (life.active && now() - lastInputAt < 1000) || now() - lastRemoteAt < 1000;
+            if (life.pauseWasUsers) keepPausedIfOffScreen();
           }
           showFloatingButton(true);
+        }
+        if (type === 'play' && life.keepPaused && video === mainVideo() && !video.paused) {
+          // Only the start that iOS makes for the app's return is undone (see `comeBack`). Off
+          // the screen that start cannot be told yet from one by the small window of picture
+          // in picture, whose buttons the page never hears: it stands until the app says that
+          // it returns. A start from the lock screen has ended `keepPaused` before it gets
+          // here, and any start once the app is in front is somebody's wish: iOS's own player
+          // has a play button that the page does not hear either.
+          if (life.backgroundAt) life.startedAt = now();
+          else if (comingBack()) pauseAgain(video);
+          else life.keepPaused = false;
         }
         reportMedia();
       }), true);
@@ -1259,16 +1344,43 @@
         if (isPlaying(mainVideo())) window._lact = now();
       }), 60000);
 
-      // Pause and play on the lock screen arrive through these handlers.
+      // The lock screen's buttons arrive through the handlers the page registers for them.
+      // Pause or stop there is the person's wish (or the phone's own, for a call). A video that
+      // is paused already makes no new pause to notice, so the wish is noted here as well.
+      const pausedRemotely = safely('lock screen', () => {
+        lastRemoteAt = now();
+        const video = mainVideo();
+        if (video && video.paused) {
+          life.pauseWasUsers = true;
+          keepPausedIfOffScreen();
+        }
+      });
+      // Play, next or previous there: from here on the page starts the video by their wish.
+      const startedRemotely = safely('lock screen', () => {
+        life.keepPaused = false;
+      });
+      const before = {
+        pause: pausedRemotely,
+        stop: pausedRemotely,
+        play: startedRemotely,
+        nexttrack: startedRemotely,
+        previoustrack: startedRemotely,
+      };
       const session = window.MediaSession && MediaSession.prototype;
       if (session && typeof session.setActionHandler === 'function') {
         session.setActionHandler = new Proxy(session.setActionHandler, {
           apply(target, self, args) {
             const action = args[0];
             const handler = args[1];
-            if ((action === 'pause' || action === 'play' || action === 'stop') && typeof handler === 'function') {
+            if (action === 'play') {
+              pageTakesRemotePlay = typeof handler === 'function';
+              // Without it a start from the lock screen looks like any other start.
+              if (!pageTakesRemotePlay) life.keepPaused = false;
+            }
+            if (typeof handler === 'function' && typeof action === 'string' && own.call(before, action)) {
+              const first = before[action];
               const wrapped = function () {
-                lastRemoteAt = now();
+                first();
                 return handler.apply(this, arguments);
               };
               return Reflect.apply(target, self, [action, wrapped]);
@@ -1283,13 +1395,13 @@
   /**
    * iOS pauses a video with a picture when its app leaves the screen. The audio may go on, so
    * the video is started again. Only that pause is undone: one the user made is theirs, however
-   * long ago, and so is one that had already happened when the app was left (headphones pulled
-   * out, a call, the page's own "still watching?").
+   * long ago, and so is one that had already happened when the app was left, or that came
+   * later (headphones pulled out, a call, the page's own "still watching?").
    */
   function resumeInBackground() {
     if (!settings.backgroundPlay) return;
     const video = mainVideo();
-    if (!video || !video.paused || video.ended || inPip(video)) return;
+    if (!video || !video.paused || video.ended) return;
     if (!life.backgroundAt || now() - life.backgroundAt > 8000) return;
     // A muted preview in a list is not something to keep playing.
     if (!onWatchPage() && video.muted) return;
@@ -1297,6 +1409,9 @@
     // iOS pauses as the app leaves the screen. Its pause can reach the page a moment before the
     // app's word that it has left, never before the app stopped being in front.
     if (life.pausedAt < Math.max(life.resignedAt, life.backgroundAt - 500)) return;
+    // And not long after. In picture in picture iOS pauses only as the phone is locked; a
+    // pause there a moment later is the small window's own button, pressed by the person.
+    if (life.pausedAt > life.backgroundAt + (inPip(video) ? 700 : 1500)) return;
     let play;
     try {
       play = video.play();
@@ -1320,24 +1435,29 @@
       case 'willResignActive':
         life.active = false;
         life.resignedAt = now();
+        life.returnedAt = 0;
+        // A video that plays as the app is left was not left paused by anybody.
+        if (video && !video.paused) life.keepPaused = false;
         if (settings.autoPip && isPlaying(video) && (onWatchPage() || !video.muted) && !inPip(video)) {
           life.autoPip = enterPip(video);
         }
         break;
       case 'didEnterBackground':
         life.backgroundAt = now();
+        life.returnedAt = 0;
         resumeInBackground();
         break;
       case 'resumeIfInterrupted':
         resumeInBackground();
         break;
       case 'willEnterForeground':
-        life.backgroundAt = 0;
+        comeBack(video);
         break;
       case 'didBecomeActive':
+        comeBack(video);
         life.active = true;
+        life.activeAt = now();
         life.resignedAt = 0;
-        life.backgroundAt = 0;
         // Picture in picture that this script started on the way out ends on the way back in.
         if (life.autoPip) {
           life.autoPip = false;
