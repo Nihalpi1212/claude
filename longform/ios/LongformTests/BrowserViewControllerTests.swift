@@ -199,17 +199,17 @@ final class BrowserViewControllerTests: XCTestCase {
     private static let fullscreenPage = #"""
     <!doctype html>
     <html lang="en"><head><meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no,viewport-fit=cover">
     <title>Stand-in for fullscreen</title>
     <script>
     """# + EngineInWebViewTests.standInTools + #"""
     </script>
     </head><body>
     <div id="player-container-id" style="position:relative;width:320px;height:180px;background:#000">
-      <div id="movie_player"><video playsinline muted></video></div>
+      <div id="movie_player"></div>
     </div>
     <script>
-    window.__answer(document.getElementById('movie_player'));
+    window.__buildPlayer(document.getElementById('movie_player'));
     (function () {
       var player = document.getElementById('player-container-id');
       var enter = player.requestFullscreen || player.webkitRequestFullscreen;
@@ -266,10 +266,10 @@ final class BrowserViewControllerTests: XCTestCase {
     </script>
     </head><body>
     <div id="player-container-id" style="position:relative;width:320px;height:180px">
-      <div id="movie_player"><video playsinline muted></video></div>
+      <div id="movie_player"></div>
       <div id="player-control-container"><div class="player-controls-top"><button class="icon-button">gear</button></div></div>
     </div>
-    <script>window.__answer(document.getElementById('movie_player'));</script>
+    <script>window.__buildPlayer(document.getElementById('movie_player'));</script>
     <ad-slot-renderer id="ad">ad</ad-slot-renderer>
     <script>
     (function () {

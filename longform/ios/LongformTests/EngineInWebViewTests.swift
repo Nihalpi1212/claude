@@ -178,12 +178,19 @@ final class EngineInWebViewTests: XCTestCase {
 
     // MARK: Helpers
 
+    /// The app has one configuration for its whole life, and so one set of web processes: a
+    /// configuration brings its own. These tests share one too, rather than start a set of
+    /// processes for every test and drop it a second later.
+    @MainActor private static let configuration = WKWebViewConfiguration()
+
     /// A web view set up as the app sets its own up, plus the test's stand-in for the network.
+    /// What a page keeps and what is injected into it are new for every test.
     @MainActor
     private func makeWebView(settings: AppSettings, recorder: Recorder) throws -> WKWebView {
         let engine = try XCTUnwrap(EngineStore.bundled(), "the filter script is missing from the app")
-        let configuration = WKWebViewConfiguration()
+        let configuration = Self.configuration
         configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController = WKUserContentController()
         configuration.allowsInlineMediaPlayback = true
         let content = configuration.userContentController
         content.add(recorder, name: BrowserViewController.messageName)
@@ -408,9 +415,11 @@ final class EngineInWebViewTests: XCTestCase {
     """# + standInTools
 
     /// For every stand-in page of these tests. `__from` says which script an error came from:
-    /// the system runs scripts of its own in YouTube's pages. `__answer` gives a player element
-    /// the calls YouTube's own player element takes, and keeps what was asked of it: iOS 27 asks
-    /// the player of a YouTube page for its caption tracks.
+    /// the system runs scripts of its own in YouTube's pages. `__buildPlayer` makes the player
+    /// the way YouTube's own script does: the player element takes the calls YouTube's takes
+    /// (and keeps what was asked of it), and only then is the video put in, two levels inside
+    /// it. iOS 27 counts on both: the moment a video joins a YouTube page, a script of WebKit's
+    /// own takes the video's parent's parent as the player and asks it for its caption tracks.
     static let standInTools = #"""
 
     (function () {
@@ -421,11 +430,13 @@ final class EngineInWebViewTests: XCTestCase {
       window.__playerCalls = [];
       window.__answer = function (player) {
         var answers = {
-          getOption: function () { return []; },
+          getOption: function (module, option) { return option === 'tracklist' ? [] : {}; },
           getOptions: function () { return []; },
           setOption: function () {},
           loadModule: function () {},
           unloadModule: function () {},
+          isSubtitlesOn: function () { return false; },
+          toggleSubtitles: function () {},
           getPlayerState: function () { return 2; },
           getCurrentTime: function () { return 0; },
           getDuration: function () { return 0; },
@@ -434,9 +445,23 @@ final class EngineInWebViewTests: XCTestCase {
         Object.keys(answers).forEach(function (name) {
           player[name] = function () {
             window.__playerCalls.push(name + '(' + Array.prototype.slice.call(arguments).join(', ') + ')');
-            return answers[name]();
+            return answers[name].apply(null, arguments);
           };
         });
+      };
+      window.__buildPlayer = function (player) {
+        window.__answer(player);
+        player.className = 'html5-video-player';
+        var container = document.createElement('div');
+        container.className = 'html5-video-container';
+        var video = document.createElement('video');
+        video.className = 'video-stream html5-main-video';
+        video.setAttribute('playsinline', '');
+        video.setAttribute('muted', '');
+        video.muted = true;
+        container.appendChild(video);
+        player.appendChild(container);
+        return video;
       };
     })();
     """#
@@ -455,10 +480,10 @@ final class EngineInWebViewTests: XCTestCase {
     </head><body>
     <ytm-mobile-topbar-renderer><ytm-button-renderer id="open-app"><a href="vnd.youtube://m.youtube.com/">Open App</a></ytm-button-renderer></ytm-mobile-topbar-renderer>
     <div id="player-container-id" style="position:relative;width:320px;height:180px">
-      <div id="movie_player"><video playsinline muted></video></div>
+      <div id="movie_player"></div>
       <div id="player-control-container"><div class="player-controls-top"><button class="icon-button">gear</button></div></div>
     </div>
-    <script>window.__answer(document.getElementById('movie_player'));</script>
+    <script>window.__buildPlayer(document.getElementById('movie_player'));</script>
     <ytm-item-section-renderer><lazy-list>
       <ytm-video-with-context-renderer id="plain"><a href="/watch?v=found1">A video</a></ytm-video-with-context-renderer>
       <ytm-video-with-context-renderer id="short"><a href="/shorts/abcdefghijk">A Short</a></ytm-video-with-context-renderer>

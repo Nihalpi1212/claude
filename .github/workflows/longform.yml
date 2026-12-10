@@ -2,9 +2,10 @@
 #
 #   Filter script  the script's unit tests, then the script in real browsers (Chromium, and
 #                  WebKit, the engine of Safari and of the app's web view) against a stand-in site.
-#   iOS app        compiles the app, runs its tests in the simulator (among them the filter script
-#                  in a real iOS web view), then builds the app for iPhone without a signature and
-#                  keeps it as an .ipa to install with a sideloading tool, which signs it.
+#   iOS app        compiles the app, runs its tests in an iPhone and in an iPad simulator (among
+#                  them the filter script in a real iOS web view), then builds the app for iPhone
+#                  without a signature and keeps it as an .ipa to install with a sideloading tool,
+#                  which signs it.
 #   iOS app on ... the same tests with an older and a newer Xcode, in the simulators of the oldest
 #                  and of the newest iOS that GitHub's machines carry. Nothing is kept from these.
 
@@ -58,7 +59,7 @@ jobs:
   app:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -77,6 +78,10 @@ jobs:
     defaults:
       run:
         working-directory: longform/ios
+    env:
+      # The lines of a test run that are shown as it goes. WebKit says so itself when a web
+      # view's process took more than a second to start, or did not start.
+      SHOWN: 'error:|warning:|Test Case .* (passed|failed|skipped)|Test skipped|Longform tests:|Test Suite .* (passed|failed)|Executed [0-9]+ tests|\*\* TEST|seconds to launch|Error launching process'
     steps:
       - uses: actions/checkout@v4
 
@@ -89,17 +94,21 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate
 
-      - name: Choose a simulator
+      - name: Choose the simulators
         env:
           EXPECTED_IOS: ${{ matrix.ios }}
         run: |
           xcrun simctl list devices available
           SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
-          CHOICE=$(xcrun simctl list devices available -j | python3 -c '
+          # choose iPhone | iPad: the simulator of that kind to test in, as "udid version name".
+          choose() {
+            xcrun simctl list devices available -j | python3 -c '
           import json, re, sys
           # Only the simulators of this SDK: a machine carries those of its other Xcodes too.
-          # The newest that the SDK reaches comes first, and a plain iPhone before an odd one.
+          # The newest that the SDK reaches comes first, and a plain model before an odd one.
           sdk = tuple(int(part) for part in sys.argv[1].split("."))
+          kind = sys.argv[2]
+          plain_name = {"iPhone": r"iPhone \d", "iPad": r"iPad (Pro|Air) 11"}[kind]
           runtimes = json.load(sys.stdin)["devices"]
           def version(name):
               # "com.apple.CoreSimulator.SimRuntime.iOS-18-2" -> (18, 2)
@@ -108,37 +117,82 @@ jobs:
           for name, devices in runtimes.items():
               if "SimRuntime.iOS-" not in name or version(name)[:1] != sdk[:1]:
                   continue
-              phones = [d for d in devices if d.get("isAvailable") and d["name"].startswith("iPhone")]
-              plain = [d for d in phones if re.match(r"iPhone \d", d["name"])]
-              for device in (plain or phones)[:1]:
+              all_of_kind = [d for d in devices if d.get("isAvailable") and d["name"].startswith(kind)]
+              plain = [d for d in all_of_kind if re.match(plain_name, d["name"])]
+              for device in (plain or all_of_kind)[:1]:
                   found.append((version(name) <= sdk, bool(plain), version(name), device))
           if not found:
-              sys.exit("no iPhone simulator for iOS %d is available" % sdk[0])
+              sys.exit("no %s simulator for iOS %d is available" % (kind, sdk[0]))
           _, _, runtime, device = max(found, key=lambda entry: entry[:3])
           print(device["udid"], ".".join(str(part) for part in runtime), device["name"])
-          ' "$SDK")
-          read -r UDID RUNTIME DEVICE <<< "$CHOICE"
-          echo "Simulator: $DEVICE with iOS $RUNTIME ($UDID), for the iOS $SDK SDK"
-          if [ -n "$EXPECTED_IOS" ] && [ "${RUNTIME%%.*}" != "$EXPECTED_IOS" ]; then
-            echo "::error::This machine is here to test on iOS $EXPECTED_IOS, and its Xcode tests on iOS $RUNTIME."
-            exit 1
-          fi
+          ' "$SDK" "$1"
+          }
+          PHONE=$(choose iPhone)
+          PAD=$(choose iPad)
+          read -r UDID RUNTIME DEVICE <<< "$PHONE"
+          read -r PAD_UDID PAD_RUNTIME PAD_DEVICE <<< "$PAD"
+          echo "Simulators: $DEVICE with iOS $RUNTIME ($UDID) and $PAD_DEVICE with iOS $PAD_RUNTIME ($PAD_UDID), for the iOS $SDK SDK"
+          for TESTED in "$RUNTIME" "$PAD_RUNTIME"; do
+            if [ -n "$EXPECTED_IOS" ] && [ "${TESTED%%.*}" != "$EXPECTED_IOS" ]; then
+              echo "::error::This machine is here to test on iOS $EXPECTED_IOS, and its Xcode tests on iOS $TESTED."
+              exit 1
+            fi
+          done
           echo "SIMULATOR=$UDID" >> "$GITHUB_ENV"
-          echo "Tested in the simulator of $DEVICE with iOS $RUNTIME, built with $(xcodebuild -version | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
+          echo "IPAD_SIMULATOR=$PAD_UDID" >> "$GITHUB_ENV"
+          echo "Tested in the simulators of $DEVICE with iOS $RUNTIME and of $PAD_DEVICE with iOS $PAD_RUNTIME, built with $(xcodebuild -version | tr '\n' ' ')" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Test in the simulator
+      - name: Test in the iPhone simulator
+        id: iphone
         run: |
           set -o pipefail
           xcodebuild test \
             -project Longform.xcodeproj -scheme Longform \
             -destination "id=$SIMULATOR" \
             -derivedDataPath build/test \
-            2>&1 | tee test.log | grep -E "error:|warning:|Test Case .* (passed|failed|skipped)|Test skipped|Longform tests:|Test Suite .* (passed|failed)|Executed [0-9]+ tests|\*\* TEST" || true
+            2>&1 | tee test.log | grep -E "$SHOWN" || true
           grep -q "\*\* TEST SUCCEEDED \*\*" test.log
 
       - name: Show the end of the log
-        if: failure()
+        if: ${{ failure() && steps.iphone.outcome == 'failure' }}
         run: tail -n 150 test.log || true
+
+      # An iPad is where a YouTube page may take the whole screen for an element around its
+      # video (an iPhone gives it the video's own fullscreen), and WebKit then takes the web view
+      # out of the app's screen and puts it back. That test must run here, not be skipped.
+      # Also when the iPhone's tests failed: what the iPad says is wanted either way.
+      - name: Test in the iPad simulator
+        id: ipad
+        if: ${{ !cancelled() && env.IPAD_SIMULATOR != '' }}
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project Longform.xcodeproj -scheme Longform \
+            -destination "id=$IPAD_SIMULATOR" \
+            -derivedDataPath build/test \
+            2>&1 | tee test-ipad.log | grep -E "$SHOWN" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test-ipad.log
+          if ! grep -q "testTheWebViewKeepsItsPlaceAfterFullscreen\]' passed" test-ipad.log; then
+            echo "::error::The fullscreen test did not run on the iPad: nothing has shown that the web view keeps its place after fullscreen."
+            exit 1
+          fi
+
+      - name: Show the end of the log
+        if: ${{ failure() && steps.ipad.outcome == 'failure' }}
+        run: tail -n 150 test-ipad.log || true
+
+      # A web view that waits for its process says nothing about why: the system that starts
+      # the process does, in the simulator's own log.
+      - name: Show what the simulator's system said about web processes
+        if: ${{ failure() && (steps.iphone.outcome == 'failure' || steps.ipad.outcome == 'failure') }}
+        run: |
+          for TESTED in "$SIMULATOR" "$IPAD_SIMULATOR"; do
+            echo "::group::Simulator $TESTED"
+            xcrun simctl spawn "$TESTED" log show --last 20m --style compact \
+              --predicate '(process == "runningboardd" OR process == "launchd_sim" OR subsystem CONTAINS[c] "extensionkit" OR subsystem CONTAINS[c] "extensionfoundation" OR subsystem CONTAINS[c] "browserenginekit") AND eventMessage CONTAINS[c] "WebContent"' \
+              2>&1 | tail -n 400 || true
+            echo "::endgroup::"
+          done
 
       # A delegate method whose signature differs from the SDK's is not an error: the compiler
       # says it "nearly matches" and WebKit never calls it.
