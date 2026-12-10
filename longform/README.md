@@ -63,7 +63,8 @@ developer account removes that limit.
 Every push builds an unsigned copy of the app, which a sideloading tool signs with your own Apple
 ID and installs.
 
-1. On GitHub, open this repository's **Actions** tab, choose the **Longform** workflow and its
+1. Download `Longform-unsigned.ipa` from the newest **Longform** release on this repository's
+   **Releases** page. Or, for a build of a later commit: open this repository's **Actions** tab, choose the **Longform** workflow and its
    latest green run. Under **Artifacts**, download `Longform-unsigned-ipa` (you have to be signed in
    to GitHub) and unzip it: inside is `Longform-unsigned.ipa`. Artifacts are deleted after a while
    (90 days unless the repository says otherwise); **Run workflow** builds a fresh one.

@@ -8,11 +8,18 @@
 #                  which signs it.
 #   iOS app on ... the same tests with an older and a newer Xcode, in the simulators of the oldest
 #                  and of the newest iOS that GitHub's machines carry. Nothing is kept from these.
+#   Release        on a tag named longform-v* (e.g. longform-v0.1.0), and only when every job above
+#                  passed: publishes a GitHub pre-release for that tag with the unsigned .ipa.
 
 name: Longform
 
 on:
   push:
+    # A tag push is not filtered by paths; a branch push is.
+    branches:
+      - '**'
+    tags:
+      - 'longform-v*'
     paths:
       - 'longform/**'
       - '.github/workflows/longform.yml'
@@ -255,3 +262,39 @@ jobs:
           name: Longform-unsigned-ipa
           path: longform/ios/Longform-unsigned.ipa
           if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: [engine, app]
+    if: startsWith(github.ref, 'refs/tags/longform-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Longform-unsigned-ipa
+
+      - name: Create the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Longform ${{ github.ref_name }}
+          prerelease: true
+          files: Longform-unsigned.ipa
+          fail_on_unmatched_files: true
+          body: |
+            Longform for iPhone and iPad: YouTube's mobile site in an app of your own, without ads and
+            Shorts, with picture in picture and background play. Not made by or connected with YouTube
+            or Google.
+
+            **Pre-release:** the app passes its tests in iPhone and iPad simulators of iOS 18, 26 and 27,
+            but has not yet been tried on a real iPhone (picture in picture, background sound, lock
+            screen controls, signing in).
+
+            **Install:** `Longform-unsigned.ipa` has no signature. Sign and install it with your own
+            Apple ID using Sideloadly, AltStore or SideStore, then turn on Developer Mode and trust your
+            profile on the phone. With a free Apple ID the app has to be renewed every 7 days.
+
+            Full instructions, what has and has not been checked, and the limits: longform/README.md.
